@@ -78,6 +78,9 @@ struct GameView: View {
         .overlay {
             if vm.showResult { resultOverlay }
         }
+        .overlay {
+            if vm.disconnected { disconnectedOverlay }
+        }
         .overlay(alignment: .top) {
             if let toast = vm.toast {
                 Text(toast)
@@ -117,6 +120,30 @@ struct GameView: View {
             }
             .padding(24)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            .padding(40)
+        }
+    }
+
+    private var disconnectedOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.45).ignoresSafeArea()
+            VStack(spacing: 16) {
+                Image(systemName: "wifi.slash")
+                    .font(.system(size: 44))
+                    .foregroundStyle(.secondary)
+                Text("连接已断开").font(.title2.bold())
+                Text("对手掉线或信号不稳定，可返回主页重新创建/加入房间")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Button("返回主页重连") {
+                    vm.leaveToMenu()
+                    onBackToMenu()
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .padding(28)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
             .padding(40)
         }
     }

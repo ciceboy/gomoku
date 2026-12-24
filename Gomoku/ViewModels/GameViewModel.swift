@@ -17,6 +17,7 @@ final class GameViewModel: ObservableObject {
     @Published var pendingRequest: RequestKind?
     @Published var toast: String?
     @Published var showResult = false
+    @Published var disconnected = false
 
     private var aiWorkItem: DispatchWorkItem?
     private var toastWorkItem: DispatchWorkItem?
@@ -64,6 +65,7 @@ final class GameViewModel: ObservableObject {
         }
         bt.onDisconnected = { [weak self] in
             self?.showToast("对手已断开连接")
+            self?.disconnected = true
         }
     }
 

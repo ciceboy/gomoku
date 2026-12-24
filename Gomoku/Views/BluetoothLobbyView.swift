@@ -54,6 +54,12 @@ struct BluetoothLobbyView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
 
+            Text("请两台设备都打开 Wi‑Fi 与蓝牙、允许「本地网络」权限，并关闭 VPN")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal)
+
             if connected {
                 VStack(spacing: 14) {
                     Image(systemName: "checkmark.circle.fill")
@@ -117,6 +123,7 @@ struct BluetoothLobbyView: View {
         .padding()
         .sheet(isPresented: $showBrowser) {
             PeerBrowserRepresentable(service: service) {
+                service.cancelConnectionAttempt()
                 showBrowser = false
             }
         }
@@ -125,6 +132,7 @@ struct BluetoothLobbyView: View {
         }
         .onAppear {
             connected = service.isConnected
+            service.onConnectFailed = { showBrowser = false }
         }
         .alert("蓝牙提示", isPresented: Binding(
             get: { service.lastError != nil },
