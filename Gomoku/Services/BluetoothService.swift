@@ -4,7 +4,7 @@ import Combine
 import MultipeerConnectivity
 
 /// 蓝牙点对点对战服务（基于 MultipeerConnectivity，底层蓝牙 LE / AWDL，无需外网、无需配对）
-final class BluetoothService: NSObject, ObservableObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserDelegate {
+final class BluetoothService: NSObject, ObservableObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate {
 
     static let shared = BluetoothService()
 
@@ -41,9 +41,7 @@ final class BluetoothService: NSObject, ObservableObject, MCSessionDelegate, MCN
 
     /// 生成本机用于浏览的 browser（供 MCBrowserViewController 使用）
     func makeBrowser() -> MCNearbyServiceBrowser {
-        let browser = MCNearbyServiceBrowser(peer: peerID, serviceType: serviceType)
-        browser.delegate = self
-        return browser
+        MCNearbyServiceBrowser(peer: peerID, serviceType: serviceType)
     }
 
     // MARK: - 主机：广播房间
@@ -118,12 +116,6 @@ final class BluetoothService: NSObject, ObservableObject, MCSessionDelegate, MCN
 
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didNotStartAdvertisingPeer error: Error) {
         reportError("无法开启房间广播：\(error.localizedDescription)")
-    }
-
-    // MARK: - MCNearbyServiceBrowserDelegate
-
-    func browser(_ browser: MCNearbyServiceBrowser, didNotStartBrowsingForPeers error: Error) {
-        reportError("无法搜索附近房间：\(error.localizedDescription)")
     }
 
     // MARK: - MCSessionDelegate
