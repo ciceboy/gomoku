@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 对局界面（横屏：左侧棋盘占满高度，右侧状态与操作栏）
+/// 对局界面（竖屏：顶部状态栏 + 棋盘占满宽度 + 底部操作栏）
 struct GameView: View {
     @StateObject var vm: GameViewModel
     let onBackToMenu: () -> Void
@@ -13,69 +13,68 @@ struct GameView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            // 棋盘：占满整个高度
-            BoardView(board: vm.board, myStone: vm.myStone, canPlay: canPlay) { r, c in
-                vm.play(row: r, col: c)
-            }
-            .padding(4)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            // 右侧控制栏
-            VStack(spacing: 12) {
-                HStack {
-                    Button {
-                        vm.leaveToMenu()
-                        onBackToMenu()
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.title3)
-                            .frame(width: 40, height: 40)
-                    }
-                    Spacer()
-                    Image(systemName: "circle.fill")
+        VStack(spacing: 8) {
+            // 顶部状态栏
+            HStack(spacing: 10) {
+                Button {
+                    vm.leaveToMenu()
+                    onBackToMenu()
+                } label: {
+                    Image(systemName: "chevron.left")
                         .font(.title3)
-                        .foregroundStyle(vm.myStone == .black ? .black : .white)
-                        .overlay(Circle().stroke(Color.primary, lineWidth: 1))
-                        .frame(width: 32, height: 32)
+                        .frame(width: 36, height: 36)
                 }
 
-                VStack(spacing: 4) {
+                Image(systemName: "circle.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(vm.myStone == .black ? .black : .white)
+                    .overlay(Circle().stroke(Color.primary, lineWidth: 1))
+                    .frame(width: 24, height: 24)
+
+                VStack(spacing: 1) {
                     Text(vm.statusText)
                         .font(.subheadline.bold())
-                        .multilineTextAlignment(.center)
+                        .multilineTextAlignment(.leading)
                     modeSubtitle
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+                        .multilineTextAlignment(.leading)
                 }
-
-                Spacer()
-
-                VStack(spacing: 10) {
-                    Button { vm.requestUndo() } label: {
-                        Label("悔棋", systemImage: "arrow.uturn.backward")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-
-                    Button { vm.requestRestart() } label: {
-                        Label("重开", systemImage: "arrow.clockwise")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-
-                    Button(role: .destructive) { vm.resign() } label: {
-                        Label("认输", systemImage: "flag")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                }
-
                 Spacer()
             }
-            .padding(12)
-            .frame(width: 150)
+            .padding(.horizontal, 12)
+
+            // 棋盘：占满宽度
+            BoardView(board: vm.board, myStone: vm.myStone, canPlay: canPlay) { r, c in
+                vm.play(row: r, col: c)
+            }
+            .aspectRatio(1, contentMode: .fit)
+            .padding(.horizontal, 6)
+
+            Spacer(minLength: 4)
+
+            // 底部操作栏
+            HStack(spacing: 10) {
+                Button { vm.requestUndo() } label: {
+                    Label("悔棋", systemImage: "arrow.uturn.backward")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+
+                Button { vm.requestRestart() } label: {
+                    Label("重开", systemImage: "arrow.clockwise")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+
+                Button(role: .destructive) { vm.resign() } label: {
+                    Label("认输", systemImage: "flag")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 10)
         }
         .background(Color(red: 0.96, green: 0.94, blue: 0.90).ignoresSafeArea())
         .overlay {

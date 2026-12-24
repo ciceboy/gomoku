@@ -35,8 +35,7 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
-          - UIInterfaceOrientationLandscapeLeft
-          - UIInterfaceOrientationLandscapeRight
+          - UIInterfaceOrientationPortrait
         NSLocalNetworkUsageDescription: "用于与附近设备通过蓝牙/Wi-Fi 直连对战五子棋，不需要连接互联网"
         NSBonjourServices:
           - _gomoku-bt._tcp

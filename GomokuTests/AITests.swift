@@ -65,6 +65,40 @@ final class AITests: XCTestCase {
         }
     }
 
+    /// 按黑白交替合法落子构造局面，最终轮到黑棋
+    private func makeBoard(black: [(Int, Int)], white: [(Int, Int)]) -> Board {
+        var b = Board()
+        for i in 0..<max(black.count, white.count) {
+            if i < black.count { _ = b.place(row: black[i].0, col: black[i].1, stone: .black) }
+            if i < white.count { _ = b.place(row: white[i].0, col: white[i].1, stone: .white) }
+        }
+        return b
+    }
+
+    func testMediumAndAboveDefendLiveThree() {
+        // 白棋活三 (5,5)-(5,7)，两端 (5,4)/(5,8) 空；黑不堵则白成活四必胜
+        let b = makeBoard(black: [(9, 9), (9, 10), (0, 0)],
+                          white: [(5, 5), (5, 6), (5, 7)])
+        XCTAssertEqual(b.currentTurn, .black)
+        for diff in [AIDifficulty.medium, .hard, .master, .grandmaster] {
+            let move = GomokuAI.bestMove(for: .black, on: b, difficulty: diff)
+            XCTAssertTrue(move == BoardCoord(row: 5, col: 4) || move == BoardCoord(row: 5, col: 8),
+                          "\(diff.rawValue) 必须堵白棋活三，实际落 \(String(describing: move))")
+        }
+    }
+
+    func testAllDifficultiesBlockOpenFour() {
+        // 白棋冲四 (5,4)-(5,7)，黑必须堵 (5,3) 或 (5,8)
+        let b = makeBoard(black: [(9, 9), (9, 10), (0, 0), (0, 2)],
+                          white: [(5, 4), (5, 5), (5, 6), (5, 7)])
+        XCTAssertEqual(b.currentTurn, .black)
+        for diff in AIDifficulty.allCases {
+            let move = GomokuAI.bestMove(for: .black, on: b, difficulty: diff)
+            XCTAssertTrue(move == BoardCoord(row: 5, col: 3) || move == BoardCoord(row: 5, col: 8),
+                          "\(diff.rawValue) 必须堵白棋冲四，实际落 \(String(describing: move))")
+        }
+    }
+
     func testMessageCodecRoundTrip() {
         let messages: [GameMessage] = [
             .move(row: 7, col: 7, stone: .black),
