@@ -228,6 +228,10 @@ final class GameViewModel: ObservableObject {
         if case .bluetooth = mode, bt.isHost {
             bt.send(.sync(moves: [], turn: .black))
         }
+        // 单机执白（后手）时，重开后同样由 AI 执黑先手开局
+        if case .singlePlayer = mode, myStone == .white {
+            scheduleAI()
+        }
     }
 
     func leaveToMenu() {
@@ -267,7 +271,8 @@ final class GameViewModel: ObservableObject {
 
     private func checkResult() {
         if case .ongoing = board.result { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self = self, case .ongoing = self.board.result else { return }
             self.showResult = true
         }
     }

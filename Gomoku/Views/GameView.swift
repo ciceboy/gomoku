@@ -79,10 +79,10 @@ struct GameView: View {
         }
         .background(Color(red: 0.96, green: 0.94, blue: 0.90).ignoresSafeArea())
         .overlay {
-            if let req = vm.pendingRequest { requestOverlay(req) }
+            if vm.showResult && vm.pendingRequest == nil { resultOverlay }
         }
         .overlay {
-            if vm.showResult { resultOverlay }
+            if let req = vm.pendingRequest { requestOverlay(req) }
         }
         .overlay {
             if vm.disconnected || vm.reconnecting { disconnectedOverlay }
