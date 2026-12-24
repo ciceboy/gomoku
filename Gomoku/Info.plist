@@ -17,6 +17,10 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>用于与附近设备通过蓝牙/Wi-Fi 直连对战五子棋，不需要连接互联网</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_gomoku-bt._tcp</string>
+	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>用于与附近设备通过蓝牙直连对战五子棋</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>

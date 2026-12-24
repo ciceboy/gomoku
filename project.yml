@@ -37,6 +37,8 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         NSLocalNetworkUsageDescription: "用于与附近设备通过蓝牙/Wi-Fi 直连对战五子棋，不需要连接互联网"
+        NSBonjourServices:
+          - _gomoku-bt._tcp
         NSBluetoothAlwaysUsageDescription: "用于与附近设备通过蓝牙直连对战五子棋"
         NSBluetoothPeripheralUsageDescription: "用于与附近设备通过蓝牙直连对战五子棋"
 
