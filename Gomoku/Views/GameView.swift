@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 对局界面
+/// 对局界面（横屏：左侧棋盘占满高度，右侧状态与操作栏）
 struct GameView: View {
     @StateObject var vm: GameViewModel
     let onBackToMenu: () -> Void
@@ -9,77 +9,83 @@ struct GameView: View {
         vm.board.currentTurn == vm.myStone && !vm.aiThinking
             && vm.pendingRequest == nil
             && vm.board.result == .ongoing
+            && !vm.disconnected && !vm.reconnecting
     }
 
     var body: some View {
-        VStack(spacing: 10) {
-            // 顶部状态栏
-            HStack {
-                Button {
-                    vm.leaveToMenu()
-                    onBackToMenu()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.title3)
-                        .frame(width: 44, height: 44)
-                }
-                Spacer()
-                VStack(spacing: 2) {
-                    Text(vm.statusText)
-                        .font(.headline)
-                    modeSubtitle
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Image(systemName: "circle.fill")
-                    .font(.title3)
-                    .foregroundStyle(vm.myStone == .black ? .black : .white)
-                    .overlay(Circle().stroke(Color.primary, lineWidth: 1))
-                    .frame(width: 44, height: 44)
-            }
-            .padding(.horizontal, 8)
-
-            // 棋盘
+        HStack(spacing: 0) {
+            // 棋盘：占满整个高度
             BoardView(board: vm.board, myStone: vm.myStone, canPlay: canPlay) { r, c in
                 vm.play(row: r, col: c)
             }
-            .padding(.horizontal, 6)
+            .padding(4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // 操作栏
-            HStack(spacing: 12) {
-                Button { vm.requestUndo() } label: {
-                    Label("悔棋", systemImage: "arrow.uturn.backward")
-                        .frame(maxWidth: .infinity)
+            // 右侧控制栏
+            VStack(spacing: 12) {
+                HStack {
+                    Button {
+                        vm.leaveToMenu()
+                        onBackToMenu()
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.title3)
+                            .frame(width: 40, height: 40)
+                    }
+                    Spacer()
+                    Image(systemName: "circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(vm.myStone == .black ? .black : .white)
+                        .overlay(Circle().stroke(Color.primary, lineWidth: 1))
+                        .frame(width: 32, height: 32)
                 }
-                .buttonStyle(.bordered)
 
-                Button { vm.requestRestart() } label: {
-                    Label("重开", systemImage: "arrow.clockwise")
-                        .frame(maxWidth: .infinity)
+                VStack(spacing: 4) {
+                    Text(vm.statusText)
+                        .font(.subheadline.bold())
+                        .multilineTextAlignment(.center)
+                    modeSubtitle
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                 }
-                .buttonStyle(.bordered)
 
-                Button(role: .destructive) { vm.resign() } label: {
-                    Label("认输", systemImage: "flag")
-                        .frame(maxWidth: .infinity)
+                Spacer()
+
+                VStack(spacing: 10) {
+                    Button { vm.requestUndo() } label: {
+                        Label("悔棋", systemImage: "arrow.uturn.backward")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button { vm.requestRestart() } label: {
+                        Label("重开", systemImage: "arrow.clockwise")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button(role: .destructive) { vm.resign() } label: {
+                        Label("认输", systemImage: "flag")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
                 }
-                .buttonStyle(.bordered)
+
+                Spacer()
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
+            .padding(12)
+            .frame(width: 150)
         }
         .background(Color(red: 0.96, green: 0.94, blue: 0.90).ignoresSafeArea())
         .overlay {
-            if let req = vm.pendingRequest {
-                requestOverlay(req)
-            }
+            if let req = vm.pendingRequest { requestOverlay(req) }
         }
         .overlay {
             if vm.showResult { resultOverlay }
         }
         .overlay {
-            if vm.disconnected { disconnectedOverlay }
+            if vm.disconnected || vm.reconnecting { disconnectedOverlay }
         }
         .overlay(alignment: .top) {
             if let toast = vm.toast {
@@ -128,19 +134,37 @@ struct GameView: View {
         ZStack {
             Color.black.opacity(0.45).ignoresSafeArea()
             VStack(spacing: 16) {
-                Image(systemName: "wifi.slash")
-                    .font(.system(size: 44))
-                    .foregroundStyle(.secondary)
-                Text("连接已断开").font(.title2.bold())
-                Text("对手掉线或信号不稳定，可返回主页重新创建/加入房间")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                Button("返回主页重连") {
-                    vm.leaveToMenu()
-                    onBackToMenu()
+                if vm.reconnecting {
+                    ProgressView()
+                        .scaleEffect(1.4)
+                    Text("正在重连…").font(.title2.bold())
+                    Text("请在两台设备上都点「重新连接」，连上后会自动同步当前棋局继续")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    HStack(spacing: 12) {
+                        Button("取消") { vm.cancelReconnect() }
+                            .buttonStyle(.bordered)
+                    }
+                } else {
+                    Image(systemName: "wifi.slash")
+                        .font(.system(size: 44))
+                        .foregroundStyle(.secondary)
+                    Text("连接已断开").font(.title2.bold())
+                    Text("对手掉线或信号不稳定，可重新连接继续当前棋局")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    HStack(spacing: 12) {
+                        Button("返回主页") {
+                            vm.leaveToMenu()
+                            onBackToMenu()
+                        }
+                        .buttonStyle(.bordered)
+                        Button("重新连接") { vm.reconnect() }
+                            .buttonStyle(.borderedProminent)
+                    }
                 }
-                .buttonStyle(.borderedProminent)
             }
             .padding(28)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))

@@ -4,7 +4,10 @@ import Combine
 import MultipeerConnectivity
 
 /// 蓝牙点对点对战服务（基于 MultipeerConnectivity，底层蓝牙 LE / AWDL，无需外网、无需配对）
-final class BluetoothService: NSObject, ObservableObject, MCSessionDelegate, MCNearbyServiceAdvertiserDelegate {
+final class BluetoothService: NSObject, ObservableObject,
+                              MCSessionDelegate,
+                              MCNearbyServiceAdvertiserDelegate,
+                              MCNearbyServiceBrowserDelegate {
 
     static let shared = BluetoothService()
 
@@ -12,6 +15,7 @@ final class BluetoothService: NSObject, ObservableObject, MCSessionDelegate, MCN
     private let peerID: MCPeerID
     private(set) var session: MCSession!
     private var advertiser: MCNearbyServiceAdvertiser?
+    private var browser: MCNearbyServiceBrowser?
 
     /// 当前是否为主机（黑棋）
     private(set) var isHost = false
@@ -32,6 +36,8 @@ final class BluetoothService: NSObject, ObservableObject, MCSessionDelegate, MCN
     private var connectTimeoutWorkItem: DispatchWorkItem?
     /// 是否已有对手接入（用于邀请判断，避免残留会话的 connectedPeers 误判）
     private var hasOpponent = false
+    /// 上次连接成功的对手（重连时只允许原对手接入）
+    private var lastPeerDisplayName: String?
 
     private func reportError(_ text: String) {
         DispatchQueue.main.async { self.lastError = text }
@@ -63,7 +69,7 @@ final class BluetoothService: NSObject, ObservableObject, MCSessionDelegate, MCN
         return raw
     }
 
-    /// 生成本机用于浏览的 browser（供 MCBrowserViewController 使用）
+    /// 生成本机用于浏览的 browser（供 MCBrowserViewController 首次连接使用）
     func makeBrowser() -> MCNearbyServiceBrowser {
         MCNearbyServiceBrowser(peer: peerID, serviceType: serviceType)
     }
@@ -92,6 +98,31 @@ final class BluetoothService: NSObject, ObservableObject, MCSessionDelegate, MCN
         isHost = false
         hasOpponent = false
         beginConnectTimeout()
+    }
+
+    // MARK: - 断线重连（保留棋局，仅允许原对手接入）
+
+    /// 主机重连：重建干净会话并重新广播，等待原对手
+    func reconnectAsHost() {
+        resetSession()
+        startHosting()
+    }
+
+    /// 客户端重连：重建干净会话并自动发现、自动邀请原对手
+    func reconnectAsGuest() {
+        resetSession()
+        isHost = false
+        hasOpponent = false
+        browser = MCNearbyServiceBrowser(peer: peerID, serviceType: serviceType)
+        browser?.delegate = self
+        browser?.startBrowsingForPeers()
+        beginConnectTimeout()
+    }
+
+    private func stopBrowsing() {
+        browser?.stopBrowsingForPeers()
+        browser?.delegate = nil
+        browser = nil
     }
 
     /// 发起连接后监控超时，长时间未连上则给出明确提示并允许重试
@@ -130,6 +161,7 @@ final class BluetoothService: NSObject, ObservableObject, MCSessionDelegate, MCN
     /// 断开并重置会话
     func disconnect() {
         stopHosting()
+        stopBrowsing()
         cancelConnectTimeout()
         session.disconnect()
         isConnected = false
@@ -137,9 +169,10 @@ final class BluetoothService: NSObject, ObservableObject, MCSessionDelegate, MCN
         peerName = nil
     }
 
-    /// 重建一个干净会话（断线后重开对战用）
+    /// 重建一个干净会话（断线后重开对战用；保留 lastPeerDisplayName 供重连校验）
     func resetSession() {
         stopHosting()
+        stopBrowsing()
         cancelConnectTimeout()
         session.delegate = nil
         session.disconnect()
@@ -155,8 +188,9 @@ final class BluetoothService: NSObject, ObservableObject, MCSessionDelegate, MCN
                     didReceiveInvitationFromPeer peerID: MCPeerID,
                     withContext context: Data?,
                     invitationHandler: @escaping (Bool, MCSession?) -> Void) {
-        // 只允许一个对手加入；用 hasOpponent 而非 connectedPeers，避免残留会话误拒
-        if !hasOpponent {
+        // 只允许一个对手加入；重连时只接受原对手
+        let isOriginal = lastPeerDisplayName == nil || lastPeerDisplayName == peerID.displayName
+        if !hasOpponent && isOriginal {
             invitationHandler(true, session)
         } else {
             invitationHandler(false, nil)
@@ -165,6 +199,24 @@ final class BluetoothService: NSObject, ObservableObject, MCSessionDelegate, MCN
 
     func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didNotStartAdvertisingPeer error: Error) {
         reportError("无法开启房间广播：\(error.localizedDescription)\n请确认已允许「本地网络」权限并打开 Wi‑Fi")
+    }
+
+    // MARK: - MCNearbyServiceBrowserDelegate（重连自动邀请）
+
+    func browser(_ browser: MCNearbyServiceBrowser,
+                 foundPeer peerID: MCPeerID,
+                 withDiscoveryInfo info: [String: String]?) {
+        // 重连时自动邀请上一次连接的对手
+        guard !hasOpponent else { return }
+        if let original = lastPeerDisplayName, original != peerID.displayName { return }
+        browser.invitePeer(peerID, to: session, withContext: nil, timeout: 20)
+    }
+
+    func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {}
+
+    func browser(_ browser: MCNearbyServiceBrowser, didNotStartBrowsingForPeers error: Error) {
+        reportError("无法搜索附近设备：\(error.localizedDescription)")
+        self.onConnectFailed?()
     }
 
     // MARK: - MCSessionDelegate
@@ -176,9 +228,11 @@ final class BluetoothService: NSObject, ObservableObject, MCSessionDelegate, MCN
                 let first = !self.isConnected
                 self.isConnected = true
                 self.hasOpponent = true
+                self.lastPeerDisplayName = peerID.displayName
                 self.cancelConnectTimeout()
                 self.peerName = Self.friendlyName(from: peerID.displayName)
                 self.stopHosting()
+                self.stopBrowsing()
                 if first { self.onConnected?() }
             case .notConnected:
                 let was = self.isConnected

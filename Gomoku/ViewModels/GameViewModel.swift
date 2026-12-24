@@ -18,6 +18,7 @@ final class GameViewModel: ObservableObject {
     @Published var toast: String?
     @Published var showResult = false
     @Published var disconnected = false
+    @Published var reconnecting = false
 
     private var aiWorkItem: DispatchWorkItem?
     private var toastWorkItem: DispatchWorkItem?
@@ -57,16 +58,44 @@ final class GameViewModel: ObservableObject {
             self?.handle(message)
         }
         bt.onConnected = { [weak self] in
-            guard let self = self, self.bt.isHost else { return }
-            // 主机权威：分配角色并同步空棋盘
+            guard let self = self else { return }
+            self.disconnected = false
+            self.reconnecting = false
+            guard self.bt.isHost else { return }
+            // 主机权威：分配角色并同步当前棋盘（首次为空、重连为断点，继续对局）
             self.myStone = .black
             self.bt.send(.role(stone: .black))
-            self.bt.send(.sync(moves: [], turn: .black))
+            self.bt.send(.sync(moves: self.board.moves, turn: self.board.currentTurn))
         }
         bt.onDisconnected = { [weak self] in
             self?.showToast("对手已断开连接")
             self?.disconnected = true
+            self?.reconnecting = false
         }
+        bt.onConnectFailed = { [weak self] in
+            self?.reconnecting = false
+            self?.disconnected = true
+            self?.showToast("重连失败，请确认两台设备都已点「重新连接」")
+        }
+    }
+
+    // MARK: - 断线重连
+
+    func reconnect() {
+        guard case .bluetooth = mode else { return }
+        reconnecting = true
+        disconnected = false
+        if bt.isHost {
+            bt.reconnectAsHost()
+        } else {
+            bt.reconnectAsGuest()
+        }
+    }
+
+    func cancelReconnect() {
+        bt.disconnect()
+        reconnecting = false
+        disconnected = true
     }
 
     private func handle(_ message: GameMessage) {
@@ -207,6 +236,7 @@ final class GameViewModel: ObservableObject {
             bt.onMessage = nil
             bt.onConnected = nil
             bt.onDisconnected = nil
+            bt.onConnectFailed = nil
             bt.disconnect()
         }
     }

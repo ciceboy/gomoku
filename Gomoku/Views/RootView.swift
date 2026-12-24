@@ -16,9 +16,8 @@ struct RootView: View {
                            startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
 
-            VStack(spacing: 28) {
-                Spacer()
-
+            ScrollView {
+                VStack(spacing: 18) {
                 // 标题
                 VStack(spacing: 8) {
                     HStack(spacing: 12) {
@@ -29,7 +28,7 @@ struct RootView: View {
                     }
                     Text("五子棋")
                         .font(.system(size: 40, weight: .bold, design: .rounded))
-                    Text("蓝牙直连对战 · 单机三档 AI")
+                    Text("蓝牙直连对战 · 单机五档 AI")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -96,10 +95,11 @@ struct RootView: View {
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
                 .padding(.horizontal)
 
-                Spacer()
                 Text("15×15 休闲规则 · 连五即胜")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .padding(.bottom, 12)
+                }
             }
         }
         .fullScreenCover(isPresented: $showBluetoothLobby) {

@@ -8,7 +8,7 @@ struct BoardView: View {
     let canPlay: Bool
     let onTap: (Int, Int) -> Void
 
-    private let paddingFraction: CGFloat = 0.055
+    private let paddingFraction: CGFloat = 0.03
 
     var body: some View {
         GeometryReader { geo in

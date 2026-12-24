@@ -19,6 +19,12 @@ enum GomokuAI {
 
         case .hard:
             return hardMove(for: stone, on: board, candidates: candidates)
+
+        case .master:
+            return masterMove(for: stone, on: board, candidates: candidates)
+
+        case .grandmaster:
+            return grandmasterMove(for: stone, on: board, candidates: candidates)
         }
     }
 
@@ -146,6 +152,101 @@ enum GomokuAI {
             else if count == 3 && openEnds == 2 { strongLines += 1 } // 活三
         }
         return strongLines >= 2 ? 6000 : 0
+    }
+
+    // MARK: - 大师（两层 negamax + alpha-beta）
+
+    private static func masterMove(for stone: Stone, on board: Board, candidates: [BoardCoord]) -> BoardCoord? {
+        searchMove(for: stone, on: board, candidates: candidates, depth: 2, topK: 8)
+    }
+
+    // MARK: - 无敌（三层 negamax + alpha-beta，可识别多步连杀）
+
+    private static func grandmasterMove(for stone: Stone, on board: Board, candidates: [BoardCoord]) -> BoardCoord? {
+        searchMove(for: stone, on: board, candidates: candidates, depth: 3, topK: 8)
+    }
+
+    /// 带 alpha-beta 剪枝的极小极大搜索；返回从 me 视角的分数
+    private static func searchMove(
+        for stone: Stone, on board: Board,
+        candidates: [BoardCoord], depth: Int, topK: Int
+    ) -> BoardCoord? {
+        let opponent = stone.opponent
+        // 一步必胜 / 必堵，直接返回
+        for cell in candidates where isWinningMove(cell, for: stone, on: board) { return cell }
+        for cell in candidates where isWinningMove(cell, for: opponent, on: board) { return cell }
+
+        let ranked = rankedCandidates(candidates, for: stone, on: board).prefix(topK).map { $0.0 }
+        var best: BoardCoord?
+        var bestScore = Int.min
+        for cell in ranked {
+            var after = board
+            after.placeForced(row: cell.row, col: cell.col, stone: stone)
+            let score = negamax(after, for: opponent, depth: depth - 1,
+                                alpha: Int.min / 4, beta: Int.max / 4, topK: topK)
+                + threatsBonus(cell, for: stone, on: board)
+            if score > bestScore {
+                bestScore = score
+                best = cell
+            }
+        }
+        return best ?? ranked.first
+    }
+
+    private static func negamax(
+        _ board: Board, for me: Stone, depth: Int,
+        alpha: Int, beta: Int, topK: Int
+    ) -> Int {
+        let opponent = me.opponent
+        let cands = candidateCells(on: board)
+        if cands.isEmpty { return 0 }
+        // 轮到 me，一步成五则越早越优
+        for cell in cands where isWinningMove(cell, for: me, on: board) {
+            return 1_000_000 + depth
+        }
+        if depth <= 0 {
+            return staticEval(board, for: me)
+        }
+        let ranked = rankedCandidates(cands, for: me, on: board).prefix(topK).map { $0.0 }
+        var best = Int.min / 4
+        var a = alpha
+        for cell in ranked {
+            var after = board
+            after.placeForced(row: cell.row, col: cell.col, stone: me)
+            let score = -negamax(after, for: opponent, depth: depth - 1,
+                                 alpha: -beta, beta: -a, topK: topK)
+            if score > best { best = score }
+            if best > a { a = best }
+            if a >= beta { break }
+        }
+        return best
+    }
+
+    /// 静态评估：己方最强进攻点 − 对手最强进攻点（略偏防守）
+    private static func staticEval(_ board: Board, for me: Stone) -> Int {
+        let opponent = me.opponent
+        let cands = candidateCells(on: board)
+        var myBest = 0
+        var oppBest = 0
+        for cell in cands {
+            let m = pointScore(cell, for: me, on: board)
+            let o = pointScore(cell, for: opponent, on: board)
+            if m > myBest { myBest = m }
+            if o > oppBest { oppBest = o }
+        }
+        return myBest - oppBest * 9 / 10
+    }
+
+    private static func rankedCandidates(
+        _ candidates: [BoardCoord], for stone: Stone, on board: Board
+    ) -> [(BoardCoord, Int)] {
+        let opponent = stone.opponent
+        return candidates.map { cell in
+            let s = pointScore(cell, for: stone, on: board)
+                + pointScore(cell, for: opponent, on: board) * 9 / 10
+                + centerBonus(cell)
+            return (cell, s)
+        }.sorted { $0.1 > $1.1 }
     }
 
     // MARK: - 评分核心

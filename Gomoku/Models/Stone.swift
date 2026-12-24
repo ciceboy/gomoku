@@ -31,6 +31,8 @@ enum AIDifficulty: String, CaseIterable, Identifiable, Equatable {
     case easy = "简单"
     case medium = "中等"
     case hard = "困难"
+    case master = "大师"
+    case grandmaster = "无敌"
 
     var id: String { rawValue }
 
@@ -39,6 +41,8 @@ enum AIDifficulty: String, CaseIterable, Identifiable, Equatable {
         case .easy: return "随手下，偶尔会漏防"
         case .medium: return "攻防兼顾，有来有回"
         case .hard: return "预判反击，会造双杀"
+        case .master: return "两层推演，兼顾攻防与连杀"
+        case .grandmaster: return "三层深搜 + 连续冲四杀，极难击败"
         }
     }
 }
