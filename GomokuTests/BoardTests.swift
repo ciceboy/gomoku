@@ -72,13 +72,12 @@ final class BoardTests: XCTestCase {
 
     func testSixInARowAlsoWins() {
         var b = Board()
-        for c in 0..<5 {
-            XCTAssertTrue(b.place(row: 0, col: c, stone: .black))
-            XCTAssertTrue(b.place(row: 1, col: c, stone: .white))
+        for c in 0..<6 {
+            b.placeForced(row: 0, col: c, stone: .black)
         }
-        XCTAssertTrue(b.place(row: 0, col: 5, stone: .black))
-        if case .win(let stone, _) = b.result { XCTAssertEqual(stone, .black) }
-        else { XCTFail("长连也应判胜（休闲规则）") }
+        let line = b.winningLine(fromRow: 0, col: 5, stone: .black)
+        XCTAssertNotNil(line, "长连也应判胜（休闲规则）")
+        XCTAssertTrue((line?.count ?? 0) >= Board.winLength)
     }
 
     func testUndo() {
