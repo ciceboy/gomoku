@@ -84,26 +84,24 @@ struct BoardView: View {
                     }
                 }
 
-                // 触摸热区
-                ForEach(0..<Board.size, id: \.self) { r in
-                    ForEach(0..<Board.size, id: \.self) { c in
-                        let center = CGPoint(
-                            x: origin.x + inset + CGFloat(c) * step,
-                            y: origin.y + inset + CGFloat(r) * step
-                        )
-                        Button {
-                            onTap(r, c)
-                        } label: {
-                            Rectangle()
-                                .fill(Color.clear)
-                                .frame(width: step, height: step)
-                                .position(x: center.x, y: center.y)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!canPlay || !board.isEmpty(r, c))
-                        .accessibilityLabel("第 \(r + 1) 行 第 \(c + 1) 列")
-                    }
-                }
+                // 整块透明手势层：按落点坐标换算交叉点，支持点击与拖动
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onEnded { value in
+                                let p = value.location
+                                let c = Int(round((p.x - origin.x - inset) / step))
+                                let r = Int(round((p.y - origin.y - inset) / step))
+                                guard r >= 0, r < Board.size, c >= 0, c < Board.size else { return }
+                                // 落在交叉点附近半格内才算有效，避免棋盘外误触
+                                let dx = abs(p.x - (origin.x + inset + CGFloat(c) * step))
+                                let dy = abs(p.y - (origin.y + inset + CGFloat(r) * step))
+                                guard dx <= step * 0.5, dy <= step * 0.5 else { return }
+                                guard canPlay, board.isEmpty(r, c) else { return }
+                                onTap(r, c)
+                            }
+                    )
             }
         }
         .aspectRatio(1, contentMode: .fit)

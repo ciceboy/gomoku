@@ -36,6 +36,10 @@ final class GameViewModel: ObservableObject {
             bt.send(.role(stone: .black))
             bt.send(.sync(moves: [], turn: .black))
         }
+        // 单机执白（后手）时，AI 执黑先手开局
+        if case .singlePlayer = mode, myStone == .white {
+            scheduleAI()
+        }
     }
 
     deinit {
