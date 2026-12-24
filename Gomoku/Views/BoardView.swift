@@ -1,4 +1,5 @@
 import SwiftUI
+import Foundation
 
 /// 木纹棋盘 + 黑白棋子（Canvas 绘制，支持点击交叉点落子）
 struct BoardView: View {
@@ -69,7 +70,7 @@ struct BoardView: View {
                     for move in board.moves {
                         let center = point(for: BoardCoord(row: move.row, col: move.col),
                                            inset: inset, step: step, origin: origin)
-                        drawStone(move.stone, at: center, radius: radius, in: &context)
+                        drawStone(move.stone, at: center, radius: radius, into: &context)
                     }
                     // 最后一手标记
                     if let last = board.moves.last, case .ongoing = board.result {
@@ -113,7 +114,7 @@ struct BoardView: View {
                 y: origin.y + inset + CGFloat(coord.row) * step)
     }
 
-    private func drawStone(_ stone: Stone, at center: CGPoint, radius: CGFloat, in context: inout GraphicsContext) {
+    private func drawStone(_ stone: Stone, at center: CGPoint, radius: CGFloat, into context: inout GraphicsContext) {
         let rect = CGRect(x: center.x - radius, y: center.y - radius,
                           width: radius * 2, height: radius * 2)
         // 阴影
@@ -154,12 +155,12 @@ struct BoardView: View {
                 context.stroke(
                     Path { p in
                         p.move(to: CGPoint(x: 0, y: lineY))
-                        for x in stride(from: 0, to: size.width, by: 24) {
-                            let wave = sin(x * 0.02 + y * 0.05) * 2.5
+                        for x in stride(from: CGFloat(0), to: size.width, by: CGFloat(24)) {
+                            let wave = CGFloat(sin(Double(x * 0.02 + y * 0.05))) * 2.5
                             p.addLine(to: CGPoint(x: x, y: lineY + wave))
                         }
                     },
-                    with: .color(Color(red: 0.45, green: 0.27, blue: 0.12).opacity(alpha)),
+                    with: .color(Color(red: 0.45, green: 0.27, blue: 0.12).opacity(Double(alpha))),
                     lineWidth: 0.8 + jitter * 1.4
                 )
                 y += 7 + jitter * 6

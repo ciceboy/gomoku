@@ -29,7 +29,6 @@ final class BluetoothService: NSObject, ObservableObject, MCSessionDelegate, MCN
 
     private func reportError(_ text: String) {
         lastError = text
-        onError?(text)
     }
 
     override init() {
