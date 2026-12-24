@@ -41,7 +41,8 @@ final class BluetoothService: NSObject, ObservableObject, MCSessionDelegate, MCN
         // 两台设备可能同名（都叫「iPhone」），MPC 会因此把对方当成自己导致连不上；
         // 附加设备唯一后缀以区分，界面显示时再剥离。
         let base = UIDevice.current.name
-        let suffix = UIDevice.current.identifierForVendor?.uuidString.suffix(4).map(String.init) ?? ""
+        let vendor = UIDevice.current.identifierForVendor?.uuidString ?? ""
+        let suffix = String(vendor.suffix(4))
         let rawName = suffix.isEmpty ? base : "\(base)#\(suffix)"
         self.peerID = MCPeerID(displayName: rawName)
         super.init()
