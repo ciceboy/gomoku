@@ -1,0 +1,256 @@
+import Foundation
+import SwiftUI
+import Combine
+
+/// 对手发来的待确认请求
+enum RequestKind: Equatable {
+    case undo
+    case restart
+}
+
+/// 对局状态机：协调棋盘、单机 AI 与蓝牙对战
+final class GameViewModel: ObservableObject {
+    @Published var board = Board()
+    @Published var mode: GameMode
+    @Published var myStone: Stone
+    @Published var aiThinking = false
+    @Published var pendingRequest: RequestKind?
+    @Published var toast: String?
+    @Published var showResult = false
+
+    private var aiWorkItem: DispatchWorkItem?
+    private var toastWorkItem: DispatchWorkItem?
+    private let bt = BluetoothService.shared
+
+    init(mode: GameMode) {
+        self.mode = mode
+        switch mode {
+        case .singlePlayer(_, let humanStone):
+            self.myStone = humanStone
+        case .bluetooth:
+            self.myStone = bt.isHost ? .black : .white
+        }
+        bindBluetooth()
+        // 蓝牙房间已经连好才进入对局，主机需主动下发角色与初始棋盘
+        if case .bluetooth = mode, bt.isConnected, bt.isHost {
+            bt.send(.role(stone: .black))
+            bt.send(.sync(moves: [], turn: .black))
+        }
+    }
+
+    deinit {
+        aiWorkItem?.cancel()
+        toastWorkItem?.cancel()
+        if case .bluetooth = mode { bt.disconnect() }
+    }
+
+    // MARK: - 蓝牙消息绑定
+
+    private func bindBluetooth() {
+        guard case .bluetooth = mode else { return }
+        bt.onMessage = { [weak self] message in
+            self?.handle(message)
+        }
+        bt.onConnected = { [weak self] in
+            guard let self = self, self.bt.isHost else { return }
+            // 主机权威：分配角色并同步空棋盘
+            self.myStone = .black
+            self.bt.send(.role(stone: .black))
+            self.bt.send(.sync(moves: [], turn: .black))
+        }
+        bt.onDisconnected = { [weak self] in
+            self?.showToast("对手已断开连接")
+        }
+    }
+
+    private func handle(_ message: GameMessage) {
+        switch message {
+        case .move(let row, let col, let stone):
+            var moves = board.moves
+            if row >= 0, row < Board.size, col >= 0, col < Board.size {
+                moves.append(Move(row: row, col: col, stone: stone))
+                board = Board(moves: moves)
+                checkResult()
+            }
+
+        case .sync(let moves, let turn):
+            board = Board(moves: moves)
+            if case .ongoing = board.result, turn != board.currentTurn {
+                board.forceTurn(turn)
+            }
+            checkResult()
+
+        case .role(let stone):
+            // 消息里的 stone 是对方（主机）执子，本端执相反颜色
+            myStone = stone.opponent
+
+        case .undoRequest:
+            pendingRequest = .undo
+
+        case .restartRequest:
+            pendingRequest = .restart
+
+        case .undoAccept(let steps):
+            pendingRequest = nil
+            board.undo(steps: steps)
+            showResult = false
+
+        case .restartAccept:
+            pendingRequest = nil
+            resetBoard()
+
+        case .decline(let reason):
+            pendingRequest = nil
+            showToast(reason)
+
+        case .resign(let stone):
+            board.resign(by: stone)
+            showResult = true
+
+        case .notice(let text):
+            showToast(text)
+        }
+    }
+
+    // MARK: - 玩家操作
+
+    func play(row: Int, col: Int) {
+        guard case .ongoing = board.result, board.currentTurn == myStone, !aiThinking else { return }
+        guard board.place(row: row, col: col, stone: myStone) else { return }
+
+        if case .bluetooth = mode {
+            bt.send(.move(row: row, col: col, stone: myStone))
+        } else {
+            if case .ongoing = board.result { scheduleAI() }
+        }
+        checkResult()
+    }
+
+    func requestUndo() {
+        switch mode {
+        case .singlePlayer:
+            aiWorkItem?.cancel()
+            aiThinking = false
+            let steps = board.moves.count >= 2 ? 2 : 1
+            board.undo(steps: steps)
+            showResult = false
+        case .bluetooth:
+            guard case .ongoing = board.result, !board.moves.isEmpty else { return }
+            bt.send(.undoRequest)
+            showToast("已请求悔棋，等待对方同意")
+        }
+    }
+
+    func respond(to request: RequestKind, accept: Bool) {
+        pendingRequest = nil
+        guard case .bluetooth = mode else { return }
+        switch request {
+        case .undo:
+            if accept {
+                let steps = min(2, board.moves.count)
+                bt.send(.undoAccept(steps: steps))
+                board.undo(steps: steps)
+                showResult = false
+                if bt.isHost { bt.send(.sync(moves: board.moves, turn: board.currentTurn)) }
+            } else {
+                bt.send(.decline("对方拒绝了悔棋"))
+            }
+        case .restart:
+            if accept {
+                bt.send(.restartAccept)
+                resetBoard()
+            } else {
+                bt.send(.decline("对方拒绝了再来一局"))
+            }
+        }
+    }
+
+    func requestRestart() {
+        switch mode {
+        case .singlePlayer:
+            resetBoard()
+        case .bluetooth:
+            bt.send(.restartRequest)
+            showToast("已请求再来一局")
+        }
+    }
+
+    func resign() {
+        guard case .ongoing = board.result else { return }
+        board.resign(by: myStone)
+        if case .bluetooth = mode {
+            bt.send(.resign(stone: myStone))
+        }
+        showResult = true
+    }
+
+    func resetBoard() {
+        aiWorkItem?.cancel()
+        aiThinking = false
+        board = Board()
+        showResult = false
+        pendingRequest = nil
+        if case .bluetooth = mode, bt.isHost {
+            bt.send(.sync(moves: [], turn: .black))
+        }
+    }
+
+    func leaveToMenu() {
+        aiWorkItem?.cancel()
+        if case .bluetooth = mode {
+            bt.onMessage = nil
+            bt.onConnected = nil
+            bt.onDisconnected = nil
+            bt.disconnect()
+        }
+    }
+
+    // MARK: - 单机 AI
+
+    private func scheduleAI() {
+        guard case .singlePlayer(let difficulty, _) = mode else { return }
+        aiThinking = true
+        let currentBoard = board
+        let aiStone = myStone.opponent
+        let item = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            let move = GomokuAI.bestMove(for: aiStone, on: currentBoard, difficulty: difficulty)
+            DispatchQueue.main.async {
+                self.aiThinking = false
+                if let move = move {
+                    self.board.place(row: move.row, col: move.col, stone: aiStone)
+                }
+                self.checkResult()
+            }
+        }
+        aiWorkItem = item
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.25, execute: item)
+    }
+
+    // MARK: - 辅助
+
+    private func checkResult() {
+        if case .ongoing = board.result { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            self.showResult = true
+        }
+    }
+
+    func showToast(_ text: String) {
+        toast = text
+        toastWorkItem?.cancel()
+        let item = DispatchWorkItem { self.toast = nil }
+        toastWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2, execute: item)
+    }
+
+    var statusText: String {
+        if case .win(let stone, _) = board.result {
+            return "\(stone.displayName)获胜"
+        }
+        if case .draw = board.result { return "平局" }
+        if aiThinking { return "AI 思考中…" }
+        if board.currentTurn == myStone { return "轮到你（\(myStone.displayName)）" }
+        return "轮到对方（\(board.currentTurn.displayName)）"
+    }
+}

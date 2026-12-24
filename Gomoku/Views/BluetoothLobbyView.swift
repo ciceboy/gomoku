@@ -1,0 +1,138 @@
+import SwiftUI
+import Combine
+import MultipeerConnectivity
+
+/// 包装系统提供的 MCBrowserViewController（附近设备发现界面）
+struct PeerBrowserRepresentable: UIViewControllerRepresentable {
+    let service: BluetoothService
+    let onDismiss: () -> Void
+
+    func makeUIViewController(context: Context) -> MCBrowserViewController {
+        let browser = service.makeBrowser()
+        let vc = MCBrowserViewController(browser: browser, session: service.session)
+        vc.delegate = context.coordinator
+        vc.view.tintColor = UIColor(red: 0.72, green: 0.45, blue: 0.20, alpha: 1)
+        return vc
+    }
+
+    func updateUIViewController(_ uiViewController: MCBrowserViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onDismiss: onDismiss)
+    }
+
+    final class Coordinator: NSObject, MCBrowserViewControllerDelegate {
+        let onDismiss: () -> Void
+        init(onDismiss: @escaping () -> Void) { self.onDismiss = onDismiss }
+
+        func browserViewControllerDidFinish(_ browserViewController: MCBrowserViewController) {
+            onDismiss()
+        }
+
+        func browserViewControllerWasCancelled(_ browserViewController: MCBrowserViewController) {
+            onDismiss()
+        }
+    }
+}
+
+/// 蓝牙对战房间：选择创建房间 / 加入房间
+struct BluetoothLobbyView: View {
+    @ObservedObject var service: BluetoothService
+    @State private var showBrowser = false
+    @State private var connected = false
+    @State private var asHost = false
+    let onConnected: () -> Void
+    let onBack: () -> Void
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text("蓝牙对战")
+                .font(.largeTitle.bold())
+
+            Text("两台设备靠近即可直连，不需要互联网、不需要配对\n主机执黑先手，客户端执白后手")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            if connected {
+                VStack(spacing: 14) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 56))
+                        .foregroundStyle(.green)
+                    Text("已连接：\(service.peerName ?? "对手")")
+                        .font(.headline)
+                    Text(asHost ? "你执黑棋（先手）" : "你执白棋（后手）")
+                        .foregroundStyle(.secondary)
+                    Button("开始对局") { onConnected() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                }
+                .padding()
+            } else {
+                VStack(spacing: 16) {
+                    Button {
+                        asHost = true
+                        service.resetSession()
+                        service.startHosting()
+                    } label: {
+                        Label("创建房间（执黑先手）", systemImage: "radio")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+
+                    Button {
+                        asHost = false
+                        service.resetSession()
+                        service.attachAsGuest()
+                        showBrowser = true
+                    } label: {
+                        Label("加入附近房间（执白后手）", systemImage: "antenna.radiowaves.left.and.right")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+
+                    if asHost && service.isHost {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("正在广播房间，等待对手加入…")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.top, 4)
+                    }
+                }
+                .padding(.horizontal)
+            }
+
+            Spacer()
+
+            Button("返回") {
+                service.disconnect()
+                onBack()
+            }
+            .foregroundStyle(.secondary)
+        }
+        .padding()
+        .sheet(isPresented: $showBrowser) {
+            PeerBrowserRepresentable(service: service) {
+                showBrowser = false
+            }
+        }
+        .onReceive(service.$isConnected.dropFirst()) { value in
+            connected = value
+        }
+        .onAppear {
+            connected = service.isConnected
+        }
+        .alert("蓝牙提示", isPresented: Binding(
+            get: { service.lastError != nil },
+            set: { if !$0 { service.lastError = nil } }
+        )) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(service.lastError ?? "")
+        }
+    }
+}

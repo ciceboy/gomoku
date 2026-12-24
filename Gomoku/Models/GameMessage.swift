@@ -1,0 +1,36 @@
+import Foundation
+
+/// 蓝牙对战消息协议（Codable → JSON，经 MCSession 传输）
+enum GameMessage: Codable, Equatable {
+    /// 落子
+    case move(row: Int, col: Int, stone: Stone)
+    /// 请求悔棋
+    case undoRequest
+    /// 同意悔棋（回退指定步数）
+    case undoAccept(steps: Int)
+    /// 拒绝（悔棋/重开），附原因
+    case decline(String)
+    /// 请求再来一局
+    case restartRequest
+    /// 同意再来一局
+    case restartAccept
+    /// 认输
+    case resign(stone: Stone)
+    /// 全量同步棋盘（连接建立 / 悔棋 / 重开后主机权威同步）
+    case sync(moves: [Move], turn: Stone)
+    /// 角色分配（主机通知客户端执子）
+    case role(stone: Stone)
+    /// 简单文本提示（如「对方请求悔棋」）
+    case notice(String)
+}
+
+/// 编解码工具
+enum MessageCodec {
+    static func encode(_ message: GameMessage) -> Data? {
+        try? JSONEncoder().encode(message)
+    }
+
+    static func decode(_ data: Data) -> GameMessage? {
+        try? JSONDecoder().decode(GameMessage.self, from: data)
+    }
+}
