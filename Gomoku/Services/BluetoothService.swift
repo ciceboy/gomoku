@@ -153,6 +153,6 @@ final class BluetoothService: NSObject, ObservableObject, MCSessionDelegate, MCN
     func session(_ session: MCSession, didFinishReceivingResourceWithName resourceName: String,
                  fromPeer peerID: MCPeerID, at localURL: URL?, withError error: Error?) {}
 
-    func session(_ session: MCSession, didReceiveStream stream: InputStream,
+    func session(_ session: MCSession, didReceive stream: InputStream,
                  withName streamName: String, fromPeer peerID: MCPeerID) {}
 }

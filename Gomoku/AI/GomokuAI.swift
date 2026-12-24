@@ -171,13 +171,13 @@ enum GomokuAI {
         var count = 1
         // 正方向
         var r = row + dr, c = col + dc
-        while r >= 0, r < Board.size, c >= 0, c < Board.size, board.stone(at: r, c) == stone {
+        while r >= 0, r < Board.size, c >= 0, c < Board.size, board.stone(at: r, col: c) == stone {
             count += 1; r += dr; c += dc
         }
         let openPositive = r >= 0 && r < Board.size && c >= 0 && c < Board.size && board.isEmpty(r, c)
         // 反方向
         r = row - dr; c = col - dc
-        while r >= 0, r < Board.size, c >= 0, c < Board.size, board.stone(at: r, c) == stone {
+        while r >= 0, r < Board.size, c >= 0, c < Board.size, board.stone(at: r, col: c) == stone {
             count += 1; r -= dr; c -= dc
         }
         let openNegative = r >= 0 && r < Board.size && c >= 0 && c < Board.size && board.isEmpty(r, c)
