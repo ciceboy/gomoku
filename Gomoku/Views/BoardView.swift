@@ -143,7 +143,9 @@ struct BoardView: View {
                 Color(red: 0.82, green: 0.62, blue: 0.37)
             ])
             context.fill(Path(CGRect(origin: .zero, size: size)),
-                         with: .linearGradient(base, startPoint: .topLeading, endPoint: .bottomTrailing))
+                         with: .linearGradient(base,
+                                               startPoint: CGPoint(x: 0, y: 0),
+                                               endPoint: CGPoint(x: size.width, y: size.height)))
             // 水平木纹细线
             var y: CGFloat = 0
             var seed = 17

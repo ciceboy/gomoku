@@ -35,7 +35,7 @@ struct Board: Equatable {
     }
 
     func isEmpty(_ row: Int, _ col: Int) -> Bool {
-        stone(at: row, col) == nil
+        stone(at: row, col: col) == nil
     }
 
     var isFull: Bool { moves.count == Board.size * Board.size }
