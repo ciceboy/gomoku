@@ -272,7 +272,9 @@ final class GameViewModel: ObservableObject {
     private func checkResult() {
         if case .ongoing = board.result { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-            guard let self = self, case .ongoing = self.board.result else { return }
+            guard let self = self else { return }
+            // 延迟期间若已重开或悔棋导致对局重新进行，则不再弹出结算
+            if case .ongoing = self.board.result { return }
             self.showResult = true
         }
     }
