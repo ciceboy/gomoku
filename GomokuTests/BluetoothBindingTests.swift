@@ -70,6 +70,13 @@ final class BluetoothBindingTests: XCTestCase {
         XCTAssertNotNil(shared.onMessage)
     }
 
+    func testPingMessageRoundTrip() {
+        let data = MessageCodec.encode(.ping)
+        XCTAssertNotNil(data)
+        XCTAssertEqual(MessageCodec.decode(data!), GameMessage.ping)
+        XCTAssertEqual(GameMessage.ping.logName, "ping")
+    }
+
     func testReadyMessageRoundTrip() {
         let data = MessageCodec.encode(.ready)
         XCTAssertNotNil(data)

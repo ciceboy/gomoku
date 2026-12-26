@@ -52,6 +52,8 @@ enum GameMessage: Codable, Equatable {
     case archeryShot(round: Int, shooter: ArcherySide, vx: Double, vy: Double)
     /// 弓箭：客机请求再来一局
     case archeryRematchRequest
+    /// 连接心跳（大厅等待与对局空闲时保活，不参与游戏逻辑）
+    case ping
 }
 
 /// 编解码工具
@@ -94,6 +96,7 @@ extension GameMessage {
         case .archeryState: return "archeryState"
         case .archeryShot: return "archeryShot"
         case .archeryRematchRequest: return "archeryRematchRequest"
+        case .ping: return "ping"
         }
     }
 }

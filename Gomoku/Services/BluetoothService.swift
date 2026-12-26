@@ -71,6 +71,8 @@ final class BluetoothService: NSObject, ObservableObject,
     }
 
     private var connectTimeoutWorkItem: DispatchWorkItem?
+    /// 连接保活心跳：大厅等待/对局空闲时周期性发 ping，避免会话被系统回收
+    private var heartbeatTimer: Timer?
     /// 是否已有对手接入（用于邀请判断，避免残留会话的 connectedPeers 误判）
     private var hasOpponent = false
     /// 上次连接成功的对手（重连时只允许原对手接入）
@@ -127,7 +129,10 @@ final class BluetoothService: NSObject, ObservableObject,
     /// 生成本机用于浏览的 browser（供 MCBrowserViewController 首次连接使用）
     func makeBrowser() -> MCNearbyServiceBrowser {
         log("打开系统附近设备列表（服务：\(serviceType)）")
-        return MCNearbyServiceBrowser(peer: peerID, serviceType: serviceType)
+        // 强引用 browser，避免系统列表关闭后它被立即释放、连带影响刚建立的会话
+        let nearbyBrowser = MCNearbyServiceBrowser(peer: peerID, serviceType: serviceType)
+        browser = nearbyBrowser
+        return nearbyBrowser
     }
 
     // MARK: - 主机：广播房间
@@ -227,6 +232,32 @@ final class BluetoothService: NSObject, ObservableObject,
         connectTimeoutWorkItem = nil
     }
 
+    /// 连接成功后启动心跳：立即发一包确认数据通道可用，之后每 2 秒一包。
+    /// 心跳不写连接日志，避免刷掉真正有用的诊断记录。
+    private func startHeartbeat() {
+        stopHeartbeat()
+        sendHeartbeat()
+        heartbeatTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            self?.sendHeartbeat()
+        }
+        log("已启动连接心跳（每 2 秒）")
+    }
+
+    private func stopHeartbeat() {
+        heartbeatTimer?.invalidate()
+        heartbeatTimer = nil
+    }
+
+    private func sendHeartbeat() {
+        guard isConnected, !session.connectedPeers.isEmpty,
+              let data = MessageCodec.encode(.ping) else { return }
+        do {
+            try session.send(data, toPeers: session.connectedPeers, with: .unreliable)
+        } catch {
+            log("心跳发送失败：\(error.localizedDescription)")
+        }
+    }
+
     /// 发送消息给对手
     func send(_ message: GameMessage) {
         let name = message.logName
@@ -254,6 +285,7 @@ final class BluetoothService: NSObject, ObservableObject,
         stopHosting()
         stopBrowsing()
         cancelConnectTimeout()
+        stopHeartbeat()
         isConnecting = false
         session.disconnect()
         isConnected = false
@@ -267,6 +299,7 @@ final class BluetoothService: NSObject, ObservableObject,
         stopHosting()
         stopBrowsing()
         cancelConnectTimeout()
+        stopHeartbeat()
         isConnecting = false
         session.delegate = nil
         session.disconnect()
@@ -351,18 +384,17 @@ final class BluetoothService: NSObject, ObservableObject,
                 self.cancelConnectTimeout()
                 self.peerName = peer
                 if first { self.onConnected?() }
-                // 延迟停止广播/浏览：连接刚建立时立刻停 advertiser/browser 有概率把会话打断
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                    guard let self = self, self.isConnected else { return }
-                    self.log("连接成功已过 0.5 秒：停止广播与浏览")
-                    self.stopHosting()
-                    self.stopBrowsing()
-                }
+                // 不要在连接刚建立时停 advertiser/browser：底层蓝牙/AWDL 通道还在协商，
+                // 过早停掉发现通道有概率把会话打断（表现为连上几秒后断开）。
+                // 主机靠 hasOpponent 拒绝第三台设备，保留广播无副作用；
+                // 断开/离开时 disconnect/resetSession 会统一停掉。
+                self.startHeartbeat()
             case .notConnected:
                 let was = self.isConnected
                 let wasConnecting = self.isConnecting
                 let previous = was ? "之前已连接" : (wasConnecting ? "之前连接中" : "之前未连接")
                 self.log("连接断开：\(peer)（\(previous)，角色：\(role)）")
+                self.stopHeartbeat()
                 self.isConnected = false
                 self.isConnecting = false
                 self.hasOpponent = false
@@ -394,6 +426,8 @@ final class BluetoothService: NSObject, ObservableObject,
             log("收到无法识别的数据（\(data.count) 字节，来自 \(Self.friendlyName(from: peerID.displayName))）")
             return
         }
+        // 心跳只用于保活，不转发给对局页，也不写日志刷屏
+        if case .ping = message { return }
         let kind = message.logName
         BluetoothLogStore.shared.recordReceived(kind, bytes: data.count)
         DispatchQueue.main.async {

@@ -168,7 +168,14 @@ struct BluetoothLobbyView: View {
                     service.cancelConnectionAttempt()
                     showBrowser = false
                 }
-                if service.isConnecting {
+                if service.isConnected {
+                    Text("已连接，点右上角「完成」返回大厅开始对局")
+                        .font(.footnote)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.regularMaterial, in: Capsule())
+                        .padding(.top, 56)
+                } else if service.isConnecting {
                     HStack(spacing: 8) {
                         ProgressView()
                         Text("正在连接，请稍候…")
@@ -183,12 +190,9 @@ struct BluetoothLobbyView: View {
         }
         .onReceive(service.$isConnected.dropFirst()) { value in
             connected = value
-            if value {
-                // 稍等片刻再收起浏览器，避免连接刚刚建立就销毁 MCBrowserViewController
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                    if service.isConnected { showBrowser = false }
-                }
-            }
+            // 不自动收起系统设备列表：连接刚建立就销毁 MCBrowserViewController
+            // 有概率把会话打断（连上几秒后断开）。让用户点右上角「完成/Done」
+            // 手动返回大厅，此时数据通道已由心跳稳住。
         }
         .onAppear {
             connected = service.isConnected
