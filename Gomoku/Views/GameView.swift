@@ -21,9 +21,12 @@ struct GameView: View {
                     onBackToMenu()
                 } label: {
                     Image(systemName: "chevron.left")
-                        .font(.title3)
-                        .frame(width: 36, height: 36)
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 44, height: 44)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .contentShape(Circle())
                 }
+                .buttonStyle(.plain)
 
                 Image(systemName: "circle.fill")
                     .font(.subheadline)
@@ -43,6 +46,7 @@ struct GameView: View {
                 Spacer()
             }
             .padding(.horizontal, 12)
+            .padding(.top, 8)
 
             // 棋盘：占满宽度
             BoardView(board: vm.board, myStone: vm.myStone, canPlay: canPlay) { r, c in

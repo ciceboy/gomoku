@@ -24,6 +24,7 @@ struct RootView: View {
                 VStack(spacing: 16) {
                     gameCard(for: .gomoku)
                     gameCard(for: .xiangqi)
+                    gameCard(for: .twentyFour)
                 }
                 .padding(.horizontal, 24)
 
@@ -40,6 +41,8 @@ struct RootView: View {
                 GomokuMenuView { selectedGame = nil }
             case .xiangqi:
                 XiangqiMenuView { selectedGame = nil }
+            case .twentyFour:
+                TwentyFourMenuView { selectedGame = nil }
             }
         }
     }
@@ -49,22 +52,30 @@ struct RootView: View {
             HStack(spacing: 18) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(kind == .gomoku ? Color.black.opacity(0.08) : Color(red: 0.78, green: 0.16, blue: 0.12).opacity(0.12))
+                        .fill(iconBackground(for: kind))
                         .frame(width: 68, height: 68)
-                    if kind == .gomoku {
+                    switch kind {
+                    case .gomoku:
                         HStack(spacing: -6) {
                             Circle().fill(.black).frame(width: 26, height: 26)
                                 .overlay(Circle().stroke(Color.primary.opacity(0.25), lineWidth: 1))
                             Circle().fill(.white).frame(width: 26, height: 26)
                                 .overlay(Circle().stroke(Color.gray, lineWidth: 1))
                         }
-                    } else {
+                    case .xiangqi:
                         Text("将")
                             .font(.system(size: 32, weight: .bold))
                             .foregroundColor(Color(red: 0.72, green: 0.12, blue: 0.10))
                             .frame(width: 48, height: 48)
                             .background(Circle().fill(Color(red: 0.98, green: 0.90, blue: 0.78)))
                             .overlay(Circle().stroke(Color(red: 0.72, green: 0.16, blue: 0.12), lineWidth: 2))
+                    case .twentyFour:
+                        Text("24")
+                            .font(.system(size: 28, weight: .heavy, design: .rounded))
+                            .foregroundColor(.white)
+                            .frame(width: 48, height: 48)
+                            .background(Circle().fill(Color(red: 0.80, green: 0.36, blue: 0.16)))
+                            .overlay(Circle().stroke(Color(red: 0.62, green: 0.24, blue: 0.08), lineWidth: 2))
                     }
                 }
                 VStack(alignment: .leading, spacing: 4) {
@@ -84,5 +95,13 @@ struct RootView: View {
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.plain)
+    }
+
+    private func iconBackground(for kind: GameKind) -> Color {
+        switch kind {
+        case .gomoku: return Color.black.opacity(0.08)
+        case .xiangqi: return Color(red: 0.78, green: 0.16, blue: 0.12).opacity(0.12)
+        case .twentyFour: return Color(red: 0.80, green: 0.42, blue: 0.16).opacity(0.14)
+        }
     }
 }

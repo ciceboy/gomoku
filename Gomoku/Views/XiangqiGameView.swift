@@ -20,9 +20,12 @@ struct XiangqiGameView: View {
                     onBackToMenu()
                 } label: {
                     Image(systemName: "chevron.left")
-                        .font(.title3)
-                        .frame(width: 36, height: 36)
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 44, height: 44)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .contentShape(Circle())
                 }
+                .buttonStyle(.plain)
 
                 Circle()
                     .fill(vm.mySide == .red ? Color(red: 0.78, green: 0.16, blue: 0.12) : Color(red: 0.18, green: 0.16, blue: 0.15))
@@ -41,6 +44,7 @@ struct XiangqiGameView: View {
                 Spacer()
             }
             .padding(.horizontal, 12)
+            .padding(.top, 8)
 
             Spacer(minLength: 8)
 

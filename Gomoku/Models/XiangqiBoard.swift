@@ -300,6 +300,50 @@ struct XiangqiBoard: Equatable {
         return out
     }
 
+    /// 搜索专用：原地生成 side 的全部吃子合法着法（静态搜索用）
+    mutating func legalCaptureMovesInPlace(for side: XiangqiSide) -> [XiangqiMove] {
+        var out: [XiangqiMove] = []
+        out.reserveCapacity(16)
+        for r in 0..<Self.rows {
+            for c in 0..<Self.cols {
+                guard let p = grid[r][c], p.side == side else { continue }
+                for m in pseudoLegalMoves(from: XiangqiCoord(row: r, col: c))
+                where m.captured != nil {
+                    if isLegalInPlace(m) { out.append(m) }
+                }
+            }
+        }
+        return out
+    }
+
+    // MARK: - 搜索辅助（原地落子/撤销，避免每个节点复制棋盘）
+
+    /// 搜索专用：判断一步伪合法着法走完后己方是否被将军（原地落子再恢复）
+    mutating func isLegalInPlace(_ move: XiangqiMove) -> Bool {
+        let captured = grid[move.toRow][move.toCol]
+        grid[move.fromRow][move.fromCol] = nil
+        grid[move.toRow][move.toCol] = move.piece
+        let inCheck = isInCheck(side: move.piece.side)
+        grid[move.toRow][move.toCol] = captured
+        grid[move.fromRow][move.fromCol] = move.piece
+        return !inCheck
+    }
+
+    /// 搜索专用：原地生成 side 的全部合法着法（不复制棋盘）
+    mutating func legalMovesInPlace(for side: XiangqiSide) -> [XiangqiMove] {
+        var out: [XiangqiMove] = []
+        out.reserveCapacity(48)
+        for r in 0..<Self.rows {
+            for c in 0..<Self.cols {
+                guard let p = grid[r][c], p.side == side else { continue }
+                for m in pseudoLegalMoves(from: XiangqiCoord(row: r, col: c)) {
+                    if isLegalInPlace(m) { out.append(m) }
+                }
+            }
+        }
+        return out
+    }
+
     // MARK: - 结果判定
 
     private mutating func updateResult() {

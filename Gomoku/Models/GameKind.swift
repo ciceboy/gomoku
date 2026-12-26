@@ -4,6 +4,7 @@ import Foundation
 enum GameKind: String, Codable, CaseIterable, Identifiable {
     case gomoku = "gomoku"
     case xiangqi = "xiangqi"
+    case twentyFour = "twentyfour"
 
     var id: String { rawValue }
 
@@ -11,6 +12,7 @@ enum GameKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .gomoku: return "五子棋"
         case .xiangqi: return "中国象棋"
+        case .twentyFour: return "24点"
         }
     }
 
@@ -18,6 +20,7 @@ enum GameKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .gomoku: return "15×15 休闲规则 · 连五即胜"
         case .xiangqi: return "楚河汉界 · 将死为胜"
+        case .twentyFour: return "四个数字凑 24 · 单人与蓝牙对战"
         }
     }
 
@@ -26,6 +29,7 @@ enum GameKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .gomoku: return "gomoku-bt"
         case .xiangqi: return "xiangqi-bt"
+        case .twentyFour: return "twentyfour-bt"
         }
     }
 

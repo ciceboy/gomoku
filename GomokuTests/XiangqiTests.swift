@@ -144,6 +144,28 @@ final class XiangqiTests: XCTestCase {
         XCTAssertEqual(b.piece(at: 5, col: 2), chariot)
     }
 
+    /// 白吃对方车的机会，AI 应该抓住而不是随手走
+    func testAICapturesFreeChariot() {
+        let redG = XiangqiPiece(type: .general, side: .red)
+        let blackG = XiangqiPiece(type: .general, side: .black)
+        let redChariot = XiangqiPiece(type: .chariot, side: .red)
+        let blackChariot = XiangqiPiece(type: .chariot, side: .black)
+        let screen = XiangqiPiece(type: .soldier, side: .red)
+        // 红车 (5,0) 可直线吃到黑车 (5,5)，中间无阻挡
+        let b = XiangqiBoard(pieces: [
+            (9, 4, redG), (0, 4, blackG), (4, 4, screen), (5, 0, redChariot), (5, 5, blackChariot)
+        ], turn: .red)
+        for diff in [AIDifficulty.medium, .hard] {
+            guard let m = XiangqiAI.bestMove(for: .red, on: b, difficulty: diff) else {
+                XCTFail("\(diff.rawValue) 应返回走法")
+                continue
+            }
+            XCTAssertEqual(m.toRow, 5, "\(diff.rawValue) 应吃掉黑车")
+            XCTAssertEqual(m.toCol, 5, "\(diff.rawValue) 应吃掉黑车")
+            XCTAssertEqual(m.captured?.type, .chariot)
+        }
+    }
+
     func testGameKindServiceTypes() {
         XCTAssertEqual(GameKind.gomoku.serviceType, "gomoku-bt")
         XCTAssertEqual(GameKind.xiangqi.serviceType, "xiangqi-bt")

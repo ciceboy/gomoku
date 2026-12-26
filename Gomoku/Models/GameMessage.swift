@@ -30,6 +30,18 @@ enum GameMessage: Codable, Equatable {
     case xiangqiRole(side: XiangqiSide)
     /// 象棋认输
     case xiangqiResign(side: XiangqiSide)
+    /// 24 点：客机就绪，通知主机可以开始（主机收到后下发状态）
+    case tfReady
+    /// 24 点：主机权威状态广播
+    case tfState(TwentyFourNetState)
+    /// 24 点竞速：客机已完成题数
+    case tfProgress(completed: Int)
+    /// 24 点抢答：客机抢答
+    case tfBuzz(question: Int)
+    /// 24 点抢答：客机提交作答结果
+    case tfAnswer(question: Int, correct: Bool)
+    /// 24 点：客机请求再来一局
+    case tfRematchRequest
 }
 
 /// 编解码工具

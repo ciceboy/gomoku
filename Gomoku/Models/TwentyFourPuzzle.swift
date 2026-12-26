@@ -1,0 +1,316 @@
+import Foundation
+
+/// 24 点题目：4 个 1~10 的数字，保证有解
+struct TwentyFourPuzzle: Codable, Equatable {
+    let numbers: [Int]
+}
+
+/// 算式记号（UI 拼算式与内部求值共用）
+enum TwentyFourToken: Equatable {
+    case number(Int)
+    case op(Character)   // + - * /
+    case open
+    case close
+
+    var display: String {
+        switch self {
+        case .number(let n): return "\(n)"
+        case .op(let c):
+            switch c {
+            case "*": return "×"
+            case "/": return "÷"
+            default: return String(c)
+            }
+        case .open: return "("
+        case .close: return ")"
+        }
+    }
+}
+
+/// 精确分数（支持 8 ÷ (3 − 8 ÷ 3) = 24 这类分数解，避免浮点误差）
+struct TwentyFourRational: Equatable {
+    let num: Int
+    let den: Int
+
+    init(_ n: Int, _ d: Int = 1) {
+        precondition(d != 0, "分母不能为 0")
+        let sign = d < 0 ? -1 : 1
+        let nn = n * sign
+        let dd = d * sign
+        let g = Self.gcd(abs(nn), dd)
+        num = nn / g
+        den = dd / g
+    }
+
+    private init(rawNum: Int, rawDen: Int) {
+        precondition(rawDen != 0)
+        let sign = rawDen < 0 ? -1 : 1
+        let nn = rawNum * sign
+        let dd = rawDen * sign
+        let g = Self.gcd(abs(nn), dd)
+        num = nn / g
+        den = dd / g
+    }
+
+    static func gcd(_ a: Int, _ b: Int) -> Int {
+        var x = a, y = b
+        while y != 0 {
+            let t = x % y
+            x = y
+            y = t
+        }
+        return max(x, 1)
+    }
+
+    static func + (l: TwentyFourRational, r: TwentyFourRational) -> TwentyFourRational {
+        TwentyFourRational(rawNum: l.num * r.den + r.num * l.den, rawDen: l.den * r.den)
+    }
+
+    static func - (l: TwentyFourRational, r: TwentyFourRational) -> TwentyFourRational {
+        TwentyFourRational(rawNum: l.num * r.den - r.num * l.den, rawDen: l.den * r.den)
+    }
+
+    static func * (l: TwentyFourRational, r: TwentyFourRational) -> TwentyFourRational {
+        TwentyFourRational(rawNum: l.num * r.num, rawDen: l.den * r.den)
+    }
+
+    static func / (l: TwentyFourRational, r: TwentyFourRational) -> TwentyFourRational? {
+        guard r.num != 0 else { return nil }
+        return TwentyFourRational(rawNum: l.num * r.den, rawDen: l.den * r.num)
+    }
+
+    var isTwentyFour: Bool { num == 24 && den == 1 }
+}
+
+/// 算式求值：递归下降解析，支持 + - × ÷ 与括号、标准优先级
+enum TwentyFourExpression {
+    static func evaluate(_ tokens: [TwentyFourToken]) -> TwentyFourRational? {
+        var parser = Parser(tokens: tokens)
+        guard let value = parser.parseExpression(), parser.isAtEnd else { return nil }
+        return value
+    }
+
+    private struct Parser {
+        let tokens: [TwentyFourToken]
+        var pos = 0
+
+        var isAtEnd: Bool { pos >= tokens.count }
+
+        private func peek() -> TwentyFourToken? {
+            isAtEnd ? nil : tokens[pos]
+        }
+
+        mutating func parseExpression() -> TwentyFourRational? {
+            guard var value = parseTerm() else { return nil }
+            while let tok = peek(), case .op(let c) = tok, c == "+" || c == "-" {
+                pos += 1
+                guard let rhs = parseTerm() else { return nil }
+                value = c == "+" ? (value + rhs) : (value - rhs)
+            }
+            return value
+        }
+
+        private mutating func parseTerm() -> TwentyFourRational? {
+            guard var value = parseFactor() else { return nil }
+            while let tok = peek(), case .op(let c) = tok, c == "*" || c == "/" {
+                pos += 1
+                guard let rhs = parseFactor() else { return nil }
+                if c == "*" {
+                    value = value * rhs
+                } else {
+                    guard let q = value / rhs else { return nil }
+                    value = q
+                }
+            }
+            return value
+        }
+
+        private mutating func parseFactor() -> TwentyFourRational? {
+            guard let tok = peek() else { return nil }
+            switch tok {
+            case .number(let n):
+                pos += 1
+                return TwentyFourRational(n)
+            case .open:
+                pos += 1
+                guard let v = parseExpression() else { return nil }
+                guard let next = peek(), next == .close else { return nil }
+                pos += 1
+                return v
+            default:
+                return nil
+            }
+        }
+    }
+}
+
+enum TwentyFourCheck: Equatable {
+    case correct
+    case notUsingNumbers
+    case invalidExpression
+    case notTwentyFour
+}
+
+enum TwentyFourValidator {
+    static func check(tokens: [TwentyFourToken], puzzle: TwentyFourPuzzle) -> TwentyFourCheck {
+        let used = tokens.compactMap { tok -> Int? in
+            if case .number(let n) = tok { return n }
+            return nil
+        }.sorted()
+        guard used == puzzle.numbers.sorted() else { return .notUsingNumbers }
+        guard let value = TwentyFourExpression.evaluate(tokens) else { return .invalidExpression }
+        return value.isTwentyFour ? .correct : .notTwentyFour
+    }
+}
+
+/// 求解器：找出一个等于 24 的算式（用于出题校验与公布答案）
+enum TwentyFourSolver {
+    private struct Item {
+        let value: TwentyFourRational
+        let text: String
+    }
+
+    static func solution(for numbers: [Int]) -> String? {
+        let items = numbers.map { Item(value: TwentyFourRational($0), text: "\($0)") }
+        return combine(items)?.text
+    }
+
+    private static func combine(_ items: [Item]) -> Item? {
+        if items.count == 1 {
+            return items[0].value.isTwentyFour ? items[0] : nil
+        }
+        for i in 0..<items.count {
+            for j in (i + 1)..<items.count {
+                let a = items[i]
+                let b = items[j]
+                var rest: [Item] = []
+                for k in 0..<items.count where k != i && k != j {
+                    rest.append(items[k])
+                }
+                var candidates: [Item] = []
+                candidates.append(Item(value: a.value + b.value, text: "(\(a.text) + \(b.text))"))
+                candidates.append(Item(value: a.value * b.value, text: "(\(a.text) × \(b.text))"))
+                candidates.append(Item(value: a.value - b.value, text: "(\(a.text) - \(b.text))"))
+                candidates.append(Item(value: b.value - a.value, text: "(\(b.text) - \(a.text))"))
+                if let d = a.value / b.value {
+                    candidates.append(Item(value: d, text: "(\(a.text) ÷ \(b.text))"))
+                }
+                if let d = b.value / a.value {
+                    candidates.append(Item(value: d, text: "(\(b.text) ÷ \(a.text))"))
+                }
+                for cand in candidates {
+                    if let solved = combine(rest + [cand]) { return solved }
+                }
+            }
+        }
+        return nil
+    }
+}
+
+/// 可复现的随机数生成器：同一 seed 在两台设备上生成同一组题目
+struct TwentyFourSeededRandom: RandomNumberGenerator {
+    private var state: UInt64
+
+    init(seed: Int) {
+        var s = UInt64(bitPattern: Int64(seed)) &+ 0x9E3779B97F4A7C15
+        if s == 0 { s = 0x1234_5678_9ABC_DEF1 }
+        state = s
+    }
+
+    mutating func next() -> UInt64 {
+        state ^= state << 13
+        state ^= state >> 7
+        state ^= state << 17
+        return state
+    }
+}
+
+enum TwentyFourPuzzleFactory {
+    static let countPerRound = 10
+    static let numberRange = 1...10
+
+    /// 生成 10 道互不重复且保证有解的题目（1~10）
+    static func makePuzzles(seed: Int, count: Int = countPerRound) -> [TwentyFourPuzzle] {
+        var rng = TwentyFourSeededRandom(seed: seed)
+        var used = Set<Int>()
+        var result: [TwentyFourPuzzle] = []
+        var attempts = 0
+
+        func key(_ nums: [Int]) -> Int {
+            nums.sorted().reduce(0) { $0 * 11 + $1 }
+        }
+
+        while result.count < count && attempts < 6000 {
+            attempts += 1
+            var nums: [Int] = []
+            for _ in 0..<4 {
+                nums.append(Int.random(in: numberRange, using: &rng))
+            }
+            nums.sort()
+            let k = key(nums)
+            if used.contains(k) { continue }
+            guard TwentyFourSolver.solution(for: nums) != nil else { continue }
+            used.insert(k)
+            result.append(TwentyFourPuzzle(numbers: nums))
+        }
+
+        // 极端情况下按固定顺序枚举补齐，保证一定有 10 题
+        if result.count < count {
+            outer: for a in numberRange.lowerBound...numberRange.upperBound {
+                for b in a...numberRange.upperBound {
+                    for c in b...numberRange.upperBound {
+                        for d in c...numberRange.upperBound {
+                            let nums = [a, b, c, d]
+                            let k = key(nums)
+                            if used.contains(k) { continue }
+                            guard TwentyFourSolver.solution(for: nums) != nil else { continue }
+                            used.insert(k)
+                            result.append(TwentyFourPuzzle(numbers: nums))
+                            if result.count == count { break outer }
+                        }
+                    }
+                }
+            }
+        }
+        return result
+    }
+}
+
+// MARK: - 蓝牙 24 点协议数据
+
+enum TwentyFourNetMode: String, Codable, Hashable {
+    case race
+    case buzz
+}
+
+enum TwentyFourPlayer: String, Codable, Hashable {
+    case host
+    case guest
+
+    var opposite: TwentyFourPlayer {
+        self == .host ? .guest : .host
+    }
+}
+
+enum TwentyFourBuzzPhase: String, Codable, Equatable {
+    case waiting
+    case open
+    case answering
+    case secondChance
+    case reveal
+    case finished
+}
+
+/// 主机权威的对局状态，每次变更整包广播给客机
+struct TwentyFourNetState: Codable, Equatable {
+    var mode: TwentyFourNetMode
+    var seed: Int
+    var questionIndex: Int
+    var phase: TwentyFourBuzzPhase
+    var actingPlayer: TwentyFourPlayer?
+    var hostScore: Int
+    var guestScore: Int
+    var hostCompleted: Int
+    var guestCompleted: Int
+    var winner: TwentyFourPlayer?
+}
