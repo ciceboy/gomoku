@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import Gomoku
 
 final class XiangqiTests: XCTestCase {
@@ -183,5 +184,21 @@ final class XiangqiTests: XCTestCase {
             guard let data = MessageCodec.encode(m) else { XCTFail("编码失败: \(m)"); continue }
             XCTAssertEqual(MessageCodec.decode(data), m)
         }
+    }
+
+    func testBoardDisplayCoordFlipsForBlackSide() {
+        // 红方视角不变：红棋在下（row 9）
+        XCTAssertEqual(XiangqiBoardView.displayCoord(row: 9, col: 4, mySide: .red).row, 9)
+        XCTAssertEqual(XiangqiBoardView.displayCoord(row: 9, col: 4, mySide: .red).col, 4)
+        // 黑方视角旋转 180°：黑将（row 0, col 4）显示到下方正中
+        XCTAssertEqual(XiangqiBoardView.displayCoord(row: 0, col: 4, mySide: .black).row, 9)
+        XCTAssertEqual(XiangqiBoardView.displayCoord(row: 0, col: 4, mySide: .black).col, 4)
+        // 黑方左车（row 0, col 0）显示到右下角，点选映射自逆
+        let d = XiangqiBoardView.displayCoord(row: 0, col: 0, mySide: .black)
+        XCTAssertEqual(d.row, 9)
+        XCTAssertEqual(d.col, 8)
+        let back = XiangqiBoardView.displayCoord(row: d.row, col: d.col, mySide: .black)
+        XCTAssertEqual(back.row, 0)
+        XCTAssertEqual(back.col, 0)
     }
 }

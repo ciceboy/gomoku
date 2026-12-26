@@ -11,6 +11,20 @@ struct XiangqiBoardView: View {
 
     private let paddingFraction: CGFloat = 0.045
 
+    /// 执黑时把棋盘旋转 180° 显示，让自己的棋子始终在下方正对自己。
+    /// 只影响显示与点选映射，棋盘模型坐标和蓝牙同步坐标不变。
+    private var flipped: Bool { mySide == .black }
+
+    static func displayCoord(row: Int, col: Int, mySide: XiangqiSide) -> (row: Int, col: Int) {
+        guard mySide == .black else { return (row, col) }
+        return (XiangqiBoard.rows - 1 - row, XiangqiBoard.cols - 1 - col)
+    }
+
+    private func point(row: Int, col: Int, ox: CGFloat, oy: CGFloat, step: CGFloat) -> CGPoint {
+        let d = Self.displayCoord(row: row, col: col, mySide: mySide)
+        return CGPoint(x: ox + CGFloat(d.col) * step, y: oy + CGFloat(d.row) * step)
+    }
+
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width
@@ -112,24 +126,26 @@ struct XiangqiBoardView: View {
                     }
                     // 楚河 / 汉界
                     let riverY = oy + 4.5 * step
-                    context.draw(Text("楚 河").font(.system(size: step * 0.42, weight: .medium))
+                    let riverLeft = flipped ? "汉 界" : "楚 河"
+                    let riverRight = flipped ? "楚 河" : "汉 界"
+                    context.draw(Text(riverLeft).font(.system(size: step * 0.42, weight: .medium))
                         .foregroundColor(gridColor.opacity(0.78)),
                                  at: CGPoint(x: ox + 2 * step, y: riverY))
-                    context.draw(Text("汉 界").font(.system(size: step * 0.42, weight: .medium))
+                    context.draw(Text(riverRight).font(.system(size: step * 0.42, weight: .medium))
                         .foregroundColor(gridColor.opacity(0.78)),
                                  at: CGPoint(x: ox + 6 * step, y: riverY))
 
                     // 合法落点提示
                     let dotR = step * 0.13
                     for t in legalTargets {
-                        let pt = CGPoint(x: ox + CGFloat(t.col) * step, y: oy + CGFloat(t.row) * step)
+                        let pt = point(row: t.row, col: t.col, ox: ox, oy: oy, step: step)
                         context.fill(Path(ellipseIn: CGRect(x: pt.x - dotR, y: pt.y - dotR,
                                                             width: dotR * 2, height: dotR * 2)),
                                      with: .color(Color(red: 0.1, green: 0.55, blue: 0.25).opacity(0.55)))
                     }
                     // 选中高亮
                     if let sel = selected {
-                        let pt = CGPoint(x: ox + CGFloat(sel.col) * step, y: oy + CGFloat(sel.row) * step)
+                        let pt = point(row: sel.row, col: sel.col, ox: ox, oy: oy, step: step)
                         let rad = step * 0.46
                         context.stroke(Path(ellipseIn: CGRect(x: pt.x - rad, y: pt.y - rad,
                                                               width: rad * 2, height: rad * 2)),
@@ -140,17 +156,15 @@ struct XiangqiBoardView: View {
                     for r in 0..<XiangqiBoard.rows {
                         for c in 0..<XiangqiBoard.cols {
                             if let p = board.piece(at: r, col: c) {
-                                let pt = CGPoint(x: ox + CGFloat(c) * step, y: oy + CGFloat(r) * step)
+                                let pt = point(row: r, col: c, ox: ox, oy: oy, step: step)
                                 drawPiece(p, at: pt, radius: radius, into: &context)
                             }
                         }
                     }
                     // 上一手轨迹：起点虚线圈 + 连线箭头 + 终点实线圈（红/蓝区分走子方）
                     if let last = board.moves.last, case .ongoing = board.result {
-                        let from = CGPoint(x: ox + CGFloat(last.fromCol) * step,
-                                           y: oy + CGFloat(last.fromRow) * step)
-                        let to = CGPoint(x: ox + CGFloat(last.toCol) * step,
-                                         y: oy + CGFloat(last.toRow) * step)
+                        let from = point(row: last.fromRow, col: last.fromCol, ox: ox, oy: oy, step: step)
+                        let to = point(row: last.toRow, col: last.toCol, ox: ox, oy: oy, step: step)
                         let moveColor: Color = last.piece.side == .red
                             ? Color(red: 0.86, green: 0.16, blue: 0.10)
                             : Color(red: 0.10, green: 0.36, blue: 0.82)
@@ -220,7 +234,9 @@ struct XiangqiBoardView: View {
                                 let dy = abs(p.y - (oy + CGFloat(r) * step))
                                 guard dx <= step * 0.5, dy <= step * 0.5 else { return }
                                 guard canPlay else { return }
-                                onTap(r, c)
+                                // 显示坐标转回棋盘模型坐标（旋转映射是自逆的）
+                                let boardCoord = Self.displayCoord(row: r, col: c, mySide: mySide)
+                                onTap(boardCoord.row, boardCoord.col)
                             }
                     )
             }
