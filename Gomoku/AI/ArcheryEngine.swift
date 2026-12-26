@@ -126,7 +126,7 @@ enum ArcheryEngine {
     }
 }
 
-/// 随机障碍生成：地面木箱、顶部吊箱、半空悬浮小箱，且保证左右双方都存在可命中的弹道
+/// 随机障碍生成：地面木箱、顶部吊箱、半空悬浮小箱；左右镜像对称保证双方公平，且保证左右都存在可命中的弹道
 enum ArcheryObstacleFactory {
     static func generate(seed: Int, round: Int, difficulty: ArcheryDifficulty?) -> [ArcheryObstacle] {
         var rng = ArcheryRandom(seed: seed &+ round &* 7919)
@@ -138,49 +138,87 @@ enum ArcheryObstacleFactory {
 
         for _ in 0..<60 {
             let count = Int.random(in: countRange, using: &rng)
+            let pairCount = count / 2
+            let hasCenter = count % 2 == 1
+            let allowNonGround = count > 1
             var list: [ArcheryObstacle] = []
-            let spanStart = 0.26
-            let spanEnd = 0.74
-            for i in 0..<count {
-                let slot = (Double(i) + 0.5) / Double(count)
-                let jitter = Double.random(in: -0.016...0.016, using: &rng)
-                let center = spanStart + slot * (spanEnd - spanStart) + jitter
-                let w = Double.random(in: widthRange, using: &rng)
-                let maxX = 0.80 - w
-                let x = min(max(center - w / 2, 0.20), maxX)
+            var nextID = 0
 
-                let roll = Double.random(in: 0...1, using: &rng)
-                let hanging = count > 1 && roll < hangingChance
-                let floating = !hanging && roll < hangingChance + floatingChance
-                let y: Double
-                let h: Double
-                let kind: ArcheryObstacleKind
-                if hanging {
-                    // 顶部吊箱：绳子从画面上沿吊下的小箱
-                    h = Double.random(in: 0.12...0.20, using: &rng)
-                    y = Double.random(in: 0.10...0.22, using: &rng)
-                    kind = .hanging
-                } else if floating {
-                    // 半空悬浮小箱：不接绳、不落地
-                    h = Double.random(in: 0.060...0.090, using: &rng)
-                    y = Double.random(in: 0.34...0.60, using: &rng)
-                    kind = .floating
-                } else {
-                    // 地面木箱
-                    h = Double.random(in: heightRange, using: &rng)
-                    y = ArcheryArena.groundY - h
-                    kind = .ground
-                }
-                list.append(ArcheryObstacle(id: i, x: x, y: y, width: w, height: h, kind: kind))
+            // 奇数个时先放一个居中箱（中线 x = 0.5），对双方完全对称
+            if hasCenter {
+                let w = Double.random(in: widthRange, using: &rng)
+                let center = makeObstacle(id: nextID, x: 0.5 - w / 2, width: w,
+                                          heightRange: heightRange,
+                                          hangingChance: hangingChance, floatingChance: floatingChance,
+                                          allowNonGround: allowNonGround, rng: &rng)
+                list.append(center)
+                nextID += 1
             }
+
+            // 其余成对：左侧随机定位，右侧按中线镜像复制（类型、尺寸、高度完全一致）
+            for i in 0..<pairCount {
+                let w = Double.random(in: widthRange, using: &rng)
+                let x: Double
+                if pairCount == 1 {
+                    // 单对：左半区随机，右缘给中线箱留出空间
+                    let upper = (hasCenter ? 0.42 : 0.44) - w
+                    x = Double.random(in: 0.20...max(0.20, upper), using: &rng)
+                } else if i == 0 {
+                    // 两对：第一对靠外侧，右缘不超过 0.33
+                    x = Double.random(in: 0.20...0.24, using: &rng)
+                } else {
+                    // 第二对靠中间，左缘从 0.35 起，右缘不超过 0.47
+                    x = Double.random(in: 0.35...max(0.35, 0.47 - w), using: &rng)
+                }
+                let left = makeObstacle(id: nextID, x: x, width: w,
+                                        heightRange: heightRange,
+                                        hangingChance: hangingChance, floatingChance: floatingChance,
+                                        allowNonGround: allowNonGround, rng: &rng)
+                let right = ArcheryObstacle(id: nextID + 1, x: 1 - x - w, y: left.y,
+                                            width: w, height: left.height, kind: left.kind)
+                list.append(left)
+                list.append(right)
+                nextID += 2
+            }
+
             if isPlayable(list) {
                 return list
             }
         }
 
-        // 极端兜底：中间一个矮木箱，保证两侧都能越过命中
+        // 极端兜底：中间一个矮木箱（本身左右对称），保证两侧都能越过命中
         return [ArcheryObstacle(id: 0, x: 0.46, y: ArcheryArena.groundY - 0.30,
                                 width: 0.08, height: 0.30, kind: .ground)]
+    }
+
+    /// 生成单个障碍的高度与类型（x、宽度由调用方决定，便于镜像复制）
+    private static func makeObstacle(id: Int, x: Double, width: Double,
+                                     heightRange: ClosedRange<Double>,
+                                     hangingChance: Double, floatingChance: Double,
+                                     allowNonGround: Bool, rng: inout ArcheryRandom) -> ArcheryObstacle {
+        let roll = Double.random(in: 0...1, using: &rng)
+        let hanging = allowNonGround && roll < hangingChance
+        let floating = allowNonGround && !hanging && roll < hangingChance + floatingChance
+        let y: Double
+        let h: Double
+        let kind: ArcheryObstacleKind
+        if hanging {
+            // 顶部吊箱：绳子从画面上沿吊下的小箱
+            h = Double.random(in: 0.12...0.20, using: &rng)
+            y = Double.random(in: 0.10...0.22, using: &rng)
+            kind = .hanging
+        } else if floating {
+            // 半空悬浮小箱：不接绳、不落地
+            h = Double.random(in: 0.060...0.090, using: &rng)
+            y = Double.random(in: 0.34...0.60, using: &rng)
+            kind = .floating
+        } else {
+            // 地面木箱
+            h = Double.random(in: heightRange, using: &rng)
+            y = ArcheryArena.groundY - h
+            kind = .ground
+        }
+        return ArcheryObstacle(id: id, x: x, y: y, width: width, height: h, kind: kind)
     }
 
     static func isPlayable(_ obstacles: [ArcheryObstacle]) -> Bool {

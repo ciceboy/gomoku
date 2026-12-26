@@ -143,6 +143,14 @@ struct ArcheryGameView: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
+                if !vm.firstShotHint.isEmpty {
+                    Text(vm.firstShotHint)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Color(red: 0.60, green: 0.33, blue: 0.10))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Color(red: 0.93, green: 0.76, blue: 0.46).opacity(0.38), in: Capsule())
+                }
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 4) {

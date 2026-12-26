@@ -508,6 +508,13 @@ final class ArcheryGameViewModel: ObservableObject {
         return "\(roundText) · 局分 \(myRoundsWon)-\(opponentRoundsWon)"
     }
 
+    /// 本局先射方提示：第 1 局左侧（主机）先射，之后每局轮换
+    var firstShotHint: String {
+        guard let s = state, s.phase == .aiming else { return "" }
+        let first: ArcherySide = s.roundIndex % 2 == 1 ? .host : .guest
+        return first == mySide ? "本局你先射" : "本局对手先射"
+    }
+
     var phaseHint: String {
         if waitingStart { return "等待对手进入对局…" }
         if disconnected { return "连接已断开" }

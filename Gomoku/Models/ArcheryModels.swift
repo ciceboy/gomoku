@@ -105,10 +105,10 @@ enum ArcheryDifficulty: String, Codable, CaseIterable, Identifiable {
     /// AI 故意打偏的概率（简单档明显更低）
     var aiMissChance: Double {
         switch self {
-        case .easy: return 0.24
-        case .medium: return 0.22
-        case .hard: return 0.16
-        case .master: return 0.06
+        case .easy: return 0.30
+        case .medium: return 0.24
+        case .hard: return 0.20
+        case .master: return 0.12
         case .grandmaster: return 0.0
         }
     }

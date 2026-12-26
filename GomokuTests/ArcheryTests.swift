@@ -130,6 +130,65 @@ final class ArcheryTests: XCTestCase {
         }
     }
 
+    func testObstaclesAreMirrorSymmetricForBothSides() {
+        // 每个障碍要么居中，要么在另一侧有完全一致的镜像伙伴；双方可命中格点数一致
+        var samples: [(ArcheryDifficulty?, Int)] = []
+        for difficulty in ArcheryDifficulty.allCases {
+            samples.append((difficulty, 20261226))
+        }
+        samples.append((nil, 7))
+        samples.append((nil, 21))
+        for (diff, seed) in samples {
+            let obs = ArcheryObstacleFactory.generate(seed: seed, round: 3, difficulty: diff)
+            XCTAssertFalse(obs.isEmpty)
+            for o in obs {
+                let centerX = o.x + o.width / 2
+                if abs(centerX - 0.5) < 0.0001 { continue }   // 中线箱自身对称
+                let mirrorX = 1 - o.x - o.width
+                let partner = obs.first { p in
+                    abs(p.x - mirrorX) < 0.0001 && abs(p.y - o.y) < 0.0001 &&
+                    abs(p.width - o.width) < 0.0001 && abs(p.height - o.height) < 0.0001 &&
+                    p.kind == o.kind
+                }
+                XCTAssertNotNil(partner, "每个障碍都应有镜像伙伴：\(o)")
+            }
+            let hostHits = countHits(side: .host, obstacles: obs)
+            let guestHits = countHits(side: .guest, obstacles: obs)
+            XCTAssertGreaterThan(hostHits, 0, "应存在命中解")
+            XCTAssertLessThanOrEqual(abs(hostHits - guestHits), 1, "双方命中解数量应基本一致")
+        }
+    }
+
+    private func countHits(side: ArcherySide, obstacles: [ArcheryObstacle]) -> Int {
+        var count = 0
+        var angle = 8.0
+        while angle <= 76.0 {
+            var speed = 1.45
+            while speed <= 3.0 {
+                let shot = ArcheryEngine.angledShot(side: side, angleDegrees: angle, speed: speed)
+                if ArcheryEngine.isHit(shot, shooter: side, obstacles: obstacles) { count += 1 }
+                speed += 0.08
+            }
+            angle += 2.5
+        }
+        return count
+    }
+
+    func testFirstShooterAlternatesEveryRound() {
+        // 第 1 局主机（左侧）先射，之后每局轮换，第 11 局加赛延续轮换
+        var s = ArcheryMatchState(seed: 3, roundIndex: 1, phase: .aiming, turn: .host,
+                                  hostHP: 3, guestHP: 3, hostRoundsWon: 0, guestRoundsWon: 0,
+                                  obstacles: [], winner: nil)
+        XCTAssertEqual(s.turn, .host, "第 1 局主机先射")
+        for _ in 1...10 {
+            s = ArcheryRules.nextRound(from: s, obstacles: [])
+            let expected: ArcherySide = s.roundIndex % 2 == 1 ? .host : .guest
+            XCTAssertEqual(s.turn, expected, "第 \(s.roundIndex) 局先射方应轮换")
+        }
+        XCTAssertEqual(s.roundIndex, 11)
+        XCTAssertEqual(s.turn, .host, "第 11 局加赛延续轮换")
+    }
+
     func testAISolutionAlwaysHits() {
         for difficulty in [ArcheryDifficulty.easy, .hard, .grandmaster] {
             let obs = ArcheryObstacleFactory.generate(seed: 12345, round: 2, difficulty: difficulty)
