@@ -96,9 +96,6 @@ struct TwentyFourGameView: View {
             Text(vm.formattedTime(vm.elapsed))
                 .font(.system(.subheadline, design: .monospaced))
                 .foregroundStyle(.secondary)
-            if case .bluetooth = vm.mode {
-                BluetoothLogButton()
-            }
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)

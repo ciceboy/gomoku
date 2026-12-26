@@ -123,11 +123,6 @@ struct BluetoothLobbyView: View {
             .foregroundStyle(.secondary)
         }
         .padding()
-        .overlay(alignment: .topTrailing) {
-            BluetoothLogButton(style: .pill)
-                .padding(.top, 12)
-                .padding(.trailing, 16)
-        }
         .sheet(isPresented: $showBrowser) {
             NavigationStack {
                 Group {

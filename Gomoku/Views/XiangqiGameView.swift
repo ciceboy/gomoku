@@ -48,9 +48,6 @@ struct XiangqiGameView: View {
                         .multilineTextAlignment(.leading)
                 }
                 Spacer()
-                if case .bluetooth = vm.mode {
-                    BluetoothLogButton()
-                }
             }
             .padding(.horizontal, 12)
             .padding(.top, 8)
