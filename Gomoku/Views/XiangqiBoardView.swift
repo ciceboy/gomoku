@@ -145,14 +145,64 @@ struct XiangqiBoardView: View {
                             }
                         }
                     }
-                    // 最后一手标记
+                    // 上一手轨迹：起点虚线圈 + 连线箭头 + 终点实线圈（红/蓝区分走子方）
                     if let last = board.moves.last, case .ongoing = board.result {
-                        let pt = CGPoint(x: ox + CGFloat(last.toCol) * step,
+                        let from = CGPoint(x: ox + CGFloat(last.fromCol) * step,
+                                           y: oy + CGFloat(last.fromRow) * step)
+                        let to = CGPoint(x: ox + CGFloat(last.toCol) * step,
                                          y: oy + CGFloat(last.toRow) * step)
-                        let rad = step * 0.46
-                        context.stroke(Path(ellipseIn: CGRect(x: pt.x - rad, y: pt.y - rad,
-                                                              width: rad * 2, height: rad * 2)),
-                                       with: .color(.red.opacity(0.8)), lineWidth: max(1.5, step * 0.035))
+                        let moveColor: Color = last.piece.side == .red
+                            ? Color(red: 0.86, green: 0.16, blue: 0.10)
+                            : Color(red: 0.10, green: 0.36, blue: 0.82)
+                        let ringR = step * 0.46
+                        // 起点：虚线圈
+                        context.stroke(
+                            Path(ellipseIn: CGRect(x: from.x - ringR, y: from.y - ringR,
+                                                   width: ringR * 2, height: ringR * 2)),
+                            with: .color(moveColor.opacity(0.85)),
+                            style: StrokeStyle(lineWidth: max(1.5, step * 0.045),
+                                               dash: [step * 0.16, step * 0.10])
+                        )
+                        // 终点：实线圈
+                        context.stroke(
+                            Path(ellipseIn: CGRect(x: to.x - ringR, y: to.y - ringR,
+                                                   width: ringR * 2, height: ringR * 2)),
+                            with: .color(moveColor.opacity(0.95)),
+                            style: StrokeStyle(lineWidth: max(2, step * 0.055))
+                        )
+                        // 连线与箭头（相邻一格只画双圈，避免箭头拥挤）
+                        let ddx = to.x - from.x
+                        let ddy = to.y - from.y
+                        let dist = CGFloat(sqrt(Double(ddx * ddx + ddy * ddy)))
+                        if dist > step * 1.3 {
+                            let ux = ddx / dist
+                            let uy = ddy / dist
+                            let trim = step * 0.46
+                            let startPt = CGPoint(x: from.x + ux * trim, y: from.y + uy * trim)
+                            let endPt = CGPoint(x: to.x - ux * trim, y: to.y - uy * trim)
+                            context.stroke(
+                                Path { p in p.move(to: startPt); p.addLine(to: endPt) },
+                                with: .color(moveColor.opacity(0.62)),
+                                style: StrokeStyle(lineWidth: max(2, step * 0.075), lineCap: .round)
+                            )
+                            let angle = atan2(Double(ddy), Double(ddx))
+                            let headLen = min(step * 0.32, dist * 0.25)
+                            let spread = Double.pi / 7
+                            let left = CGPoint(x: Double(endPt.x) - Double(headLen) * cos(angle - spread),
+                                               y: Double(endPt.y) - Double(headLen) * sin(angle - spread))
+                            let right = CGPoint(x: Double(endPt.x) - Double(headLen) * cos(angle + spread),
+                                                y: Double(endPt.y) - Double(headLen) * sin(angle + spread))
+                            context.stroke(
+                                Path { p in
+                                    p.move(to: left)
+                                    p.addLine(to: endPt)
+                                    p.addLine(to: right)
+                                },
+                                with: .color(moveColor.opacity(0.85)),
+                                style: StrokeStyle(lineWidth: max(2, step * 0.075),
+                                                   lineCap: .round, lineJoin: .round)
+                            )
+                        }
                     }
                 }
 

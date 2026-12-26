@@ -13,7 +13,7 @@ struct RootView: View {
 
             VStack(spacing: 28) {
                 VStack(spacing: 8) {
-                    Text("棋类对战")
+                    Text("七卡小游戏")
                         .font(.system(size: 38, weight: .bold, design: .rounded))
                     Text("选择一款游戏 · 支持单机 AI 与蓝牙直连")
                         .font(.subheadline)

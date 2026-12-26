@@ -121,6 +121,29 @@ final class XiangqiTests: XCTestCase {
         }
     }
 
+    /// 不能吃己方棋子，也不能走不符合棋子规则的路线
+    func testCannotCaptureOwnPieceOrMoveIllegally() {
+        let redG = XiangqiPiece(type: .general, side: .red)
+        let blackG = XiangqiPiece(type: .general, side: .black)
+        let chariot = XiangqiPiece(type: .chariot, side: .red)
+        let ownSoldier = XiangqiPiece(type: .soldier, side: .red)
+        let screen = XiangqiPiece(type: .soldier, side: .red)
+        var b = XiangqiBoard(pieces: [
+            (9, 4, redG), (0, 4, blackG), (5, 0, chariot), (5, 3, ownSoldier), (4, 4, screen)
+        ])
+        // 红车不能吃己方兵
+        XCTAssertFalse(b.move(fromRow: 5, fromCol: 0, toRow: 5, toCol: 3), "不能吃己方棋子")
+        XCTAssertEqual(b.piece(at: 5, col: 0), chariot)
+        XCTAssertEqual(b.piece(at: 5, col: 3), ownSoldier)
+        XCTAssertTrue(b.moves.isEmpty)
+        // 红车不能斜走
+        XCTAssertFalse(b.move(fromRow: 5, fromCol: 0, toRow: 4, toCol: 1), "车不能斜走")
+        XCTAssertTrue(b.moves.isEmpty)
+        // 正常直走仍可执行
+        XCTAssertTrue(b.move(fromRow: 5, fromCol: 0, toRow: 5, toCol: 2))
+        XCTAssertEqual(b.piece(at: 5, col: 2), chariot)
+    }
+
     func testGameKindServiceTypes() {
         XCTAssertEqual(GameKind.gomoku.serviceType, "gomoku-bt")
         XCTAssertEqual(GameKind.xiangqi.serviceType, "xiangqi-bt")

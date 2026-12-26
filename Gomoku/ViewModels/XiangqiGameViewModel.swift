@@ -136,6 +136,11 @@ final class XiangqiGameViewModel: ObservableObject {
                 selected = nil
                 return
             }
+            // 点到己方棋子：切换选中，绝不尝试吃自己的子
+            if let p = board.piece(at: row, col: col), p.side == mySide {
+                selected = XiangqiCoord(row: row, col: col)
+                return
+            }
             if board.move(fromRow: sel.row, fromCol: sel.col, toRow: row, toCol: col) {
                 selected = nil
                 afterMyMove()

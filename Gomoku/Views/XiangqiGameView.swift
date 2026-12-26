@@ -42,6 +42,8 @@ struct XiangqiGameView: View {
             }
             .padding(.horizontal, 12)
 
+            Spacer(minLength: 8)
+
             XiangqiBoardView(board: vm.board, mySide: vm.mySide,
                              selected: vm.selected,
                              legalTargets: vm.legalTargetsForSelection,
@@ -51,7 +53,7 @@ struct XiangqiGameView: View {
             .aspectRatio(0.9, contentMode: .fit)
             .padding(.horizontal, 6)
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 8)
 
             HStack(spacing: 10) {
                 Button { vm.requestUndo() } label: {

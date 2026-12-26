@@ -22,10 +22,17 @@ struct XiangqiMenuView: View {
                     HStack {
                         Button { onBack() } label: {
                             Label("选择游戏", systemImage: "chevron.left")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 11)
+                                .background(.ultraThinMaterial, in: Capsule())
+                                .contentShape(Capsule())
                         }
+                        .buttonStyle(.plain)
                         Spacer()
                     }
                     .padding(.horizontal)
+                    .padding(.top, 14)
 
                     VStack(spacing: 8) {
                         Text("将")

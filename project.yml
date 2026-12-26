@@ -30,7 +30,7 @@ targets:
     info:
       path: Gomoku/Info.plist
       properties:
-        CFBundleDisplayName: 棋类对战
+        CFBundleDisplayName: 七卡小游戏
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

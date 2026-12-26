@@ -80,10 +80,19 @@ struct XiangqiBoard: Equatable {
         guard case .ongoing = result,
               move.piece.side == currentTurn,
               piece(at: move.fromRow, move.fromCol) == move.piece,
+              isPseudoLegal(move),
               isLegal(move) else { return false }
         applyForced(move)
         updateResult()
         return true
+    }
+
+    /// 是否为伪合法走法：符合该棋子的走法规则，且不能吃己方棋子
+    func isPseudoLegal(_ move: XiangqiMove) -> Bool {
+        guard let p = piece(at: move.fromRow, col: move.fromCol), p == move.piece else { return false }
+        if let target = piece(at: move.toRow, col: move.toCol), target.side == p.side { return false }
+        let targets = pseudoLegalTargets(for: p, at: XiangqiCoord(row: move.fromRow, col: move.fromCol))
+        return targets.contains(XiangqiCoord(row: move.toRow, col: move.toCol))
     }
 
     /// 从坐标落子（自动构造 XiangqiMove），供 UI 调用
@@ -256,7 +265,8 @@ struct XiangqiBoard: Equatable {
     /// 走法是否合法（走完后己方将不被将军）
     func isLegal(_ move: XiangqiMove) -> Bool {
         guard let p = piece(at: move.fromRow, move.fromCol), p == move.piece,
-              move.captured == piece(at: move.toRow, move.toCol) else { return false }
+              move.captured == piece(at: move.toRow, move.toCol),
+              move.captured?.side != p.side else { return false }
         var after = self
         after.grid[move.fromRow][move.fromCol] = nil
         after.grid[move.toRow][move.toCol] = p
