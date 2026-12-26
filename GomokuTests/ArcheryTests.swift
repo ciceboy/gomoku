@@ -61,8 +61,8 @@ final class ArcheryTests: XCTestCase {
         // 火柴人体型很小，脚底贴地，飞出点位于身体高度范围内
         for side in [ArcherySide.host, .guest] {
             let b = ArcheryArena.bodyRect(of: side)
-            XCTAssertLessThanOrEqual(b.width, 0.065, "人物宽度应缩小")
-            XCTAssertLessThanOrEqual(b.height, 0.26, "人物高度应缩小")
+            XCTAssertLessThanOrEqual(b.width, 0.055, "人物宽度应再缩小")
+            XCTAssertLessThanOrEqual(b.height, 0.20, "人物高度应再缩小")
             XCTAssertEqual(b.maxY, ArcheryArena.groundY, accuracy: 0.001, "脚底应贴地")
             XCTAssertGreaterThanOrEqual(b.x, 0)
             XCTAssertLessThanOrEqual(b.maxX, ArcheryArena.width)

@@ -8,12 +8,12 @@ enum ArcheryArena {
     static let gravity: Double = 3.2
 
     /// 左侧（主机/玩家）站位与受击框（火柴人，体型很小，脚底贴地）
-    static let leftBody = ArcheryRect(x: 0.060, y: 1.06, width: 0.060, height: 0.24)
+    static let leftBody = ArcheryRect(x: 0.066, y: 1.12, width: 0.048, height: 0.18)
     /// 右侧（客机/AI）站位与受击框
-    static let rightBody = ArcheryRect(x: 0.870, y: 1.06, width: 0.060, height: 0.24)
+    static let rightBody = ArcheryRect(x: 0.886, y: 1.12, width: 0.048, height: 0.18)
 
-    static let leftSpawn = ArcheryPoint(x: 0.155, y: 1.13)
-    static let rightSpawn = ArcheryPoint(x: 0.845, y: 1.13)
+    static let leftSpawn = ArcheryPoint(x: 0.148, y: 1.21)
+    static let rightSpawn = ArcheryPoint(x: 0.852, y: 1.21)
 
     static func bodyRect(of side: ArcherySide) -> ArcheryRect {
         side == .host ? leftBody : rightBody

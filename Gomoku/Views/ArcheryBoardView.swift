@@ -336,8 +336,8 @@ struct ArcheryBoardView: View {
         let aiming = side == mySide && aimAngle != nil
         let angle: Double = aiming ? (aimAngle ?? 0.0) : (side == .host ? 0.0 : Double.pi)
         let power: CGFloat = aiming ? CGFloat(min(max(aimPower, 0), 1)) : 0
-        let radius = h * 0.30
-        let halfSpan = 62.0 * Double.pi / 180.0
+        let radius = h * 0.22
+        let halfSpan = 56.0 * Double.pi / 180.0
         let ux = CGFloat(cos(angle))
         let uy = CGFloat(sin(angle))
 
@@ -422,7 +422,7 @@ struct ArcheryBoardView: View {
         guard aiming else { return }
 
         // 搭在弦上的箭
-        let arrowLen = h * 0.88
+        let arrowLen = h * 0.60
         let tip = CGPoint(x: nock.x + arrowLen * ux, y: nock.y + arrowLen * uy)
         var shaft = Path()
         shaft.move(to: nock)
@@ -465,7 +465,7 @@ struct ArcheryBoardView: View {
     private func drawArrow(context: inout GraphicsContext, size: CGSize) {
         guard let p = arrowPosition else { return }
         let pt = convert(p, size)
-        let len = size.width * 0.095
+        let len = size.width * 0.062
         let ux = CGFloat(cos(arrowAngle))
         let uy = CGFloat(sin(arrowAngle))
         let tail = CGPoint(x: pt.x - ux * len, y: pt.y - uy * len)
@@ -477,7 +477,7 @@ struct ArcheryBoardView: View {
                        style: StrokeStyle(lineWidth: max(2.4, size.width * 0.010), lineCap: .round))
 
         // 箭头
-        let headLen = len * 0.32
+        let headLen = len * 0.30
         let spread = 0.48
         let left = CGPoint(x: pt.x - headLen * CGFloat(cos(arrowAngle - spread)),
                            y: pt.y - headLen * CGFloat(sin(arrowAngle - spread)))
