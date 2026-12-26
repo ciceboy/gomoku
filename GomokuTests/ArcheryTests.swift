@@ -94,7 +94,7 @@ final class ArcheryTests: XCTestCase {
                     XCTAssertLessThan(o.rect.maxY, 0.6, "吊箱应悬在顶部区域")
                 case .floating:
                     sawFloating = true
-                    XCTAssertGreaterThan(o.rect.minY, 0.3, "悬浮箱应在半空")
+                    XCTAssertGreaterThan(o.rect.y, 0.3, "悬浮箱应在半空")
                     XCTAssertLessThan(o.rect.maxY, ArcheryArena.groundY - 0.3, "悬浮箱不落地")
                     XCTAssertLessThanOrEqual(o.rect.height, 0.095, "悬浮箱应是小箱子")
                 }
