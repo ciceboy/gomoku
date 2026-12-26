@@ -1,6 +1,6 @@
 import Foundation
 
-/// 蓝牙对战消息协议（Codable → JSON，经 MCSession 传输）
+/// 蓝牙对战消息协议（Codable → JSON，经蓝牙 LE 传输）
 enum GameMessage: Codable, Equatable {
     /// 落子
     case move(row: Int, col: Int, stone: Stone)
@@ -54,6 +54,10 @@ enum GameMessage: Codable, Equatable {
     case archeryRematchRequest
     /// 连接心跳（大厅等待与对局空闲时保活，不参与游戏逻辑）
     case ping
+    /// 连接握手：告知对方本机显示名
+    case hello(String)
+    /// 主动离开对局/大厅
+    case bye
 }
 
 /// 编解码工具
@@ -97,6 +101,8 @@ extension GameMessage {
         case .archeryShot: return "archeryShot"
         case .archeryRematchRequest: return "archeryRematchRequest"
         case .ping: return "ping"
+        case .hello: return "hello"
+        case .bye: return "bye"
         }
     }
 }

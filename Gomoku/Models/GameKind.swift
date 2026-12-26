@@ -27,7 +27,7 @@ enum GameKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// MultipeerConnectivity 服务类型（不同游戏互不可见，避免连错）
+    /// 蓝牙房间标识（不同游戏互不可见，避免连错）
     var serviceType: String {
         switch self {
         case .gomoku: return "gomoku-bt"

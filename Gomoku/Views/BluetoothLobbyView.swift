@@ -1,39 +1,5 @@
 import SwiftUI
 import Combine
-import MultipeerConnectivity
-
-/// 包装系统提供的 MCBrowserViewController（附近设备发现界面）
-struct PeerBrowserRepresentable: UIViewControllerRepresentable {
-    let service: BluetoothService
-    let onDismiss: () -> Void
-
-    func makeUIViewController(context: Context) -> MCBrowserViewController {
-        let browser = service.makeBrowser()
-        let vc = MCBrowserViewController(browser: browser, session: service.session)
-        vc.delegate = context.coordinator
-        vc.view.tintColor = UIColor(red: 0.72, green: 0.45, blue: 0.20, alpha: 1)
-        return vc
-    }
-
-    func updateUIViewController(_ uiViewController: MCBrowserViewController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onDismiss: onDismiss)
-    }
-
-    final class Coordinator: NSObject, MCBrowserViewControllerDelegate {
-        let onDismiss: () -> Void
-        init(onDismiss: @escaping () -> Void) { self.onDismiss = onDismiss }
-
-        func browserViewControllerDidFinish(_ browserViewController: MCBrowserViewController) {
-            onDismiss()
-        }
-
-        func browserViewControllerWasCancelled(_ browserViewController: MCBrowserViewController) {
-            onDismiss()
-        }
-    }
-}
 
 /// 蓝牙对战房间：选择创建房间 / 加入房间
 struct BluetoothLobbyView: View {
@@ -90,7 +56,7 @@ struct BluetoothLobbyView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
 
-            Text("请两台设备都打开 Wi‑Fi 与蓝牙、允许「本地网络」权限，并关闭 VPN")
+            Text("纯蓝牙直连：不需要连同一个 Wi‑Fi，关掉 Wi‑Fi 也能连，只需打开蓝牙")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -163,36 +129,57 @@ struct BluetoothLobbyView: View {
                 .padding(.trailing, 16)
         }
         .sheet(isPresented: $showBrowser) {
-            ZStack(alignment: .top) {
-                PeerBrowserRepresentable(service: service) {
-                    service.cancelConnectionAttempt()
-                    showBrowser = false
-                }
-                if service.isConnected {
-                    Text("已连接，点右上角「完成」返回大厅开始对局")
-                        .font(.footnote)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(.regularMaterial, in: Capsule())
-                        .padding(.top, 56)
-                } else if service.isConnecting {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                        Text("正在连接，请稍候…")
-                            .font(.footnote)
+            NavigationStack {
+                Group {
+                    if service.discoveredPeers.isEmpty {
+                        VStack(spacing: 14) {
+                            ProgressView()
+                            Text("正在扫描附近房间…")
+                                .foregroundStyle(.secondary)
+                            Text("请确认对方已点「创建房间」，两台都打开蓝牙并靠近")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal)
+                        }
+                    } else {
+                        List(service.discoveredPeers) { peer in
+                            Button {
+                                service.connect(to: peer.id)
+                            } label: {
+                                HStack {
+                                    Image(systemName: "antenna.radiowaves.left.and.right")
+                                    Text(peer.name)
+                                    Spacer()
+                                    if service.isConnecting {
+                                        ProgressView()
+                                    } else {
+                                        Text("\(peer.rssi) dBm")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                            .disabled(service.isConnecting)
+                        }
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(.regularMaterial, in: Capsule())
-                    .padding(.top, 56)
+                }
+                .navigationTitle("附近房间")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") {
+                            service.cancelConnectionAttempt()
+                            showBrowser = false
+                        }
+                    }
                 }
             }
+            .presentationDetents([.medium, .large])
         }
         .onReceive(service.$isConnected.dropFirst()) { value in
             connected = value
-            // 不自动收起系统设备列表：连接刚建立就销毁 MCBrowserViewController
-            // 有概率把会话打断（连上几秒后断开）。让用户点右上角「完成/Done」
-            // 手动返回大厅，此时数据通道已由心跳稳住。
+            if value { showBrowser = false }
         }
         .onAppear {
             connected = service.isConnected

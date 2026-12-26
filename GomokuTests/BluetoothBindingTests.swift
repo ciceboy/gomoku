@@ -82,4 +82,27 @@ final class BluetoothBindingTests: XCTestCase {
         XCTAssertNotNil(data)
         XCTAssertEqual(MessageCodec.decode(data!), GameMessage.ready)
     }
+
+    func testHelloAndByeRoundTrip() {
+        XCTAssertEqual(MessageCodec.decode(MessageCodec.encode(.hello("iPhone#ABCD"))!),
+                       GameMessage.hello("iPhone#ABCD"))
+        XCTAssertEqual(MessageCodec.decode(MessageCodec.encode(.bye)!), GameMessage.bye)
+    }
+
+    func testMessageFramerReassemblesChunks() {
+        // 大消息切成 160 字节小片，接收端逐片喂入后应完整还原
+        let payload = Data(repeating: 0x61, count: 1000)
+        let chunks = MessageFramer.chunks(of: MessageFramer.frame(payload))
+        XCTAssertGreaterThan(chunks.count, 1)
+        var framer = MessageFramer()
+        var received: [Data] = []
+        for chunk in chunks { received += framer.append(chunk) }
+        XCTAssertEqual(received, [payload])
+    }
+
+    func testMessageFramerSplitsCoalescedMessages() {
+        var framer = MessageFramer()
+        let combined = MessageFramer.frame(Data("one".utf8)) + MessageFramer.frame(Data("two".utf8))
+        XCTAssertEqual(framer.append(combined), [Data("one".utf8), Data("two".utf8)])
+    }
 }
