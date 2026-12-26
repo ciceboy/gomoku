@@ -144,6 +144,9 @@ final class GameViewModel: ObservableObject {
 
         case .notice(let text):
             showToast(text)
+        default:
+            // 象棋消息由 XiangqiGameViewModel 处理
+            break
         }
     }
 

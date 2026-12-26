@@ -1,0 +1,233 @@
+import SwiftUI
+
+/// 中国象棋棋盘：木纹底板 + 楚河汉界 + 九宫斜线 + 汉字棋子
+struct XiangqiBoardView: View {
+    let board: XiangqiBoard
+    let mySide: XiangqiSide
+    let selected: XiangqiCoord?
+    let legalTargets: [XiangqiCoord]
+    let canPlay: Bool
+    let onTap: (Int, Int) -> Void
+
+    private let paddingFraction: CGFloat = 0.045
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            // 棋盘 9 列 10 行，交叉点区域按正方形格距铺满
+            let insetX = w * paddingFraction
+            let insetY = h * paddingFraction
+            let stepX = (w - 2 * insetX) / CGFloat(XiangqiBoard.cols - 1)
+            let stepY = (h - 2 * insetY) / CGFloat(XiangqiBoard.rows - 1)
+            let step = min(stepX, stepY)
+            let gridW = step * CGFloat(XiangqiBoard.cols - 1)
+            let gridH = step * CGFloat(XiangqiBoard.rows - 1)
+            let ox = (w - gridW) / 2
+            let oy = (h - gridH) / 2
+
+            ZStack {
+                woodTexture(w: w, h: h)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .shadow(color: .black.opacity(0.35), radius: 10, y: 5)
+
+                Canvas { context, _ in
+                    let gridColor = Color(red: 0.30, green: 0.18, blue: 0.09)
+                    let lw = max(0.6, step * 0.012)
+
+                    // 横向 10 条线
+                    for r in 0..<XiangqiBoard.rows {
+                        let y = oy + CGFloat(r) * step
+                        context.stroke(
+                            Path { p in
+                                p.move(to: CGPoint(x: ox, y: y))
+                                p.addLine(to: CGPoint(x: ox + gridW, y: y))
+                            }, with: .color(gridColor.opacity(0.85)), lineWidth: lw
+                        )
+                    }
+                    // 纵向线：楚河汉界处（row 4~5 之间）断开，边线贯通
+                    for c in 0..<XiangqiBoard.cols {
+                        let x = ox + CGFloat(c) * step
+                        if c == 0 || c == XiangqiBoard.cols - 1 {
+                            context.stroke(
+                                Path { p in
+                                    p.move(to: CGPoint(x: x, y: oy))
+                                    p.addLine(to: CGPoint(x: x, y: oy + gridH))
+                                }, with: .color(gridColor.opacity(0.85)), lineWidth: lw
+                            )
+                        } else {
+                            context.stroke(
+                                Path { p in
+                                    p.move(to: CGPoint(x: x, y: oy))
+                                    p.addLine(to: CGPoint(x: x, y: oy + 4 * step))
+                                }, with: .color(gridColor.opacity(0.85)), lineWidth: lw
+                            )
+                            context.stroke(
+                                Path { p in
+                                    p.move(to: CGPoint(x: x, y: oy + 5 * step))
+                                    p.addLine(to: CGPoint(x: x, y: oy + gridH))
+                                }, with: .color(gridColor.opacity(0.85)), lineWidth: lw
+                            )
+                        }
+                    }
+                    // 九宫斜线
+                    let palaceTop = [
+                        (CGPoint(x: ox + 3 * step, y: oy), CGPoint(x: ox + 5 * step, y: oy + 2 * step)),
+                        (CGPoint(x: ox + 5 * step, y: oy), CGPoint(x: ox + 3 * step, y: oy + 2 * step))
+                    ]
+                    let palaceBottom = [
+                        (CGPoint(x: ox + 3 * step, y: oy + 7 * step), CGPoint(x: ox + 5 * step, y: oy + 9 * step)),
+                        (CGPoint(x: ox + 5 * step, y: oy + 7 * step), CGPoint(x: ox + 3 * step, y: oy + 9 * step))
+                    ]
+                    for (a, b) in palaceTop + palaceBottom {
+                        context.stroke(Path { p in p.move(to: a); p.addLine(to: b) },
+                                       with: .color(gridColor.opacity(0.85)), lineWidth: lw)
+                    }
+                    // 炮位 / 兵位星号标记
+                    let marks = [
+                        (2, 1), (2, 7), (7, 1), (7, 7),
+                        (3, 0), (3, 2), (3, 4), (3, 6), (3, 8),
+                        (6, 0), (6, 2), (6, 4), (6, 6), (6, 8)
+                    ]
+                    for (r, c) in marks {
+                        let cx = ox + CGFloat(c) * step
+                        let cy = oy + CGFloat(r) * step
+                        let g = step * 0.07, gap = step * 0.11
+                        for (sx, sy) in [(-1, -1), (1, -1), (-1, 1), (1, 1)] {
+                            if (c == 0 && sx < 0) || (c == 8 && sx > 0) { continue }
+                            let x = cx + CGFloat(sx) * gap, y = cy + CGFloat(sy) * gap
+                            context.stroke(
+                                Path { p in
+                                    p.move(to: CGPoint(x: x - g, y: y - CGFloat(sy) * g))
+                                    p.addLine(to: CGPoint(x: x + g, y: y + CGFloat(sy) * g))
+                                }, with: .color(gridColor.opacity(0.7)), lineWidth: lw * 0.8
+                            )
+                            context.stroke(
+                                Path { p in
+                                    p.move(to: CGPoint(x: x - CGFloat(sx) * g, y: y - g))
+                                    p.addLine(to: CGPoint(x: x + CGFloat(sx) * g, y: y + g))
+                                }, with: .color(gridColor.opacity(0.7)), lineWidth: lw * 0.8
+                            )
+                        }
+                    }
+                    // 楚河 / 汉界
+                    let riverY = oy + 4.5 * step
+                    context.draw(Text("楚 河").font(.system(size: step * 0.42, weight: .medium))
+                        .foregroundColor(gridColor.opacity(0.78)),
+                                 at: CGPoint(x: ox + 2 * step, y: riverY))
+                    context.draw(Text("汉 界").font(.system(size: step * 0.42, weight: .medium))
+                        .foregroundColor(gridColor.opacity(0.78)),
+                                 at: CGPoint(x: ox + 6 * step, y: riverY))
+
+                    // 合法落点提示
+                    let dotR = step * 0.13
+                    for t in legalTargets {
+                        let pt = CGPoint(x: ox + CGFloat(t.col) * step, y: oy + CGFloat(t.row) * step)
+                        context.fill(Path(ellipseIn: CGRect(x: pt.x - dotR, y: pt.y - dotR,
+                                                            width: dotR * 2, height: dotR * 2)),
+                                     with: .color(Color(red: 0.1, green: 0.55, blue: 0.25).opacity(0.55)))
+                    }
+                    // 选中高亮
+                    if let sel = selected {
+                        let pt = CGPoint(x: ox + CGFloat(sel.col) * step, y: oy + CGFloat(sel.row) * step)
+                        let rad = step * 0.46
+                        context.stroke(Path(ellipseIn: CGRect(x: pt.x - rad, y: pt.y - rad,
+                                                              width: rad * 2, height: rad * 2)),
+                                       with: .color(.yellow), lineWidth: max(2, step * 0.05))
+                    }
+                    // 棋子
+                    let radius = step * 0.42
+                    for r in 0..<XiangqiBoard.rows {
+                        for c in 0..<XiangqiBoard.cols {
+                            if let p = board.piece(at: r, col: c) {
+                                let pt = CGPoint(x: ox + CGFloat(c) * step, y: oy + CGFloat(r) * step)
+                                drawPiece(p, at: pt, radius: radius, into: &context)
+                            }
+                        }
+                    }
+                    // 最后一手标记
+                    if let last = board.moves.last, case .ongoing = board.result {
+                        let pt = CGPoint(x: ox + CGFloat(last.toCol) * step,
+                                         y: oy + CGFloat(last.toRow) * step)
+                        let rad = step * 0.46
+                        context.stroke(Path(ellipseIn: CGRect(x: pt.x - rad, y: pt.y - rad,
+                                                              width: rad * 2, height: rad * 2)),
+                                       with: .color(.red.opacity(0.8)), lineWidth: max(1.5, step * 0.035))
+                    }
+                }
+
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onEnded { value in
+                                let p = value.location
+                                let c = Int(round((p.x - ox) / step))
+                                let r = Int(round((p.y - oy) / step))
+                                guard r >= 0, r < XiangqiBoard.rows,
+                                      c >= 0, c < XiangqiBoard.cols else { return }
+                                let dx = abs(p.x - (ox + CGFloat(c) * step))
+                                let dy = abs(p.y - (oy + CGFloat(r) * step))
+                                guard dx <= step * 0.5, dy <= step * 0.5 else { return }
+                                guard canPlay else { return }
+                                onTap(r, c)
+                            }
+                    )
+            }
+        }
+    }
+
+    private func drawPiece(_ piece: XiangqiPiece, at center: CGPoint, radius: CGFloat,
+                           into context: inout GraphicsContext) {
+        let rect = CGRect(x: center.x - radius, y: center.y - radius,
+                          width: radius * 2, height: radius * 2)
+        context.fill(Path(ellipseIn: rect.offsetBy(dx: 0, dy: radius * 0.1)),
+                     with: .color(.black.opacity(0.3)))
+        let face = piece.side == .red
+            ? Color(red: 0.98, green: 0.90, blue: 0.78)
+            : Color(red: 0.96, green: 0.92, blue: 0.86)
+        context.fill(Path(ellipseIn: rect), with: .color(face))
+        let ring = piece.side == .red
+            ? Color(red: 0.72, green: 0.16, blue: 0.12)
+            : Color(red: 0.18, green: 0.16, blue: 0.15)
+        context.stroke(Path(ellipseIn: rect.insetBy(dx: radius * 0.1, dy: radius * 0.1)),
+                       with: .color(ring), lineWidth: max(1, radius * 0.07))
+        let textColor = piece.side == .red
+            ? Color(red: 0.72, green: 0.12, blue: 0.10)
+            : Color(red: 0.14, green: 0.12, blue: 0.11)
+        context.draw(Text(piece.name)
+            .font(.system(size: radius * 1.05, weight: .bold))
+            .foregroundColor(textColor), at: center)
+    }
+
+    private func woodTexture(w: CGFloat, h: CGFloat) -> some View {
+        Canvas { context, size in
+            let base = Gradient(colors: [
+                Color(red: 0.92, green: 0.76, blue: 0.51),
+                Color(red: 0.84, green: 0.64, blue: 0.39)
+            ])
+            context.fill(Path(CGRect(origin: .zero, size: size)),
+                         with: .linearGradient(base, startPoint: .zero,
+                                               endPoint: CGPoint(x: size.width, y: size.height)))
+            var y: CGFloat = 0
+            var seed = 29
+            while y < size.height {
+                seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+                let jitter = CGFloat(seed % 100) / 100.0
+                context.stroke(
+                    Path { p in
+                        p.move(to: CGPoint(x: 0, y: y + jitter * 5))
+                        for x in stride(from: CGFloat(0), to: size.width, by: CGFloat(24)) {
+                            let wave = CGFloat(sin(Double(x * 0.02 + y * 0.05))) * 2
+                            p.addLine(to: CGPoint(x: x, y: y + jitter * 5 + wave))
+                        }
+                    },
+                    with: .color(Color(red: 0.45, green: 0.27, blue: 0.12)
+                        .opacity(0.03 + jitter * 0.05)),
+                    lineWidth: 0.8 + jitter * 1.2
+                )
+                y += 8 + jitter * 5
+            }
+        }
+    }
+}

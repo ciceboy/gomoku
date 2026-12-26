@@ -1,128 +1,88 @@
 import SwiftUI
 
-/// 主菜单：单机对战 / 蓝牙对战
+/// 启动入口：选择游戏（五子棋 / 中国象棋）
 struct RootView: View {
-    @State private var difficulty: AIDifficulty = .medium
-    @State private var humanStone: Stone = .black
-    @State private var activeMode: GameMode?
-    @State private var showBluetoothLobby = false
-
-    private let bt = BluetoothService.shared
+    @State private var selectedGame: GameKind?
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.97, green: 0.94, blue: 0.88),
-                                    Color(red: 0.90, green: 0.82, blue: 0.68)],
+            LinearGradient(colors: [Color(red: 0.97, green: 0.95, blue: 0.90),
+                                    Color(red: 0.89, green: 0.83, blue: 0.72)],
                            startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
 
-            ScrollView {
-                VStack(spacing: 18) {
-                // 标题
+            VStack(spacing: 28) {
                 VStack(spacing: 8) {
-                    HStack(spacing: 12) {
-                        Circle().fill(.black).frame(width: 34, height: 34)
-                            .overlay(Circle().stroke(Color.primary.opacity(0.2), lineWidth: 1))
-                        Circle().fill(.white).frame(width: 34, height: 34)
-                            .overlay(Circle().stroke(Color.gray, lineWidth: 1))
-                    }
-                    Text("五子棋")
-                        .font(.system(size: 40, weight: .bold, design: .rounded))
-                    Text("蓝牙直连对战 · 单机五档 AI")
+                    Text("棋类对战")
+                        .font(.system(size: 38, weight: .bold, design: .rounded))
+                    Text("选择一款游戏 · 支持单机 AI 与蓝牙直连")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
+                .padding(.top, 24)
 
-                // 单机设置卡
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("单机对战")
-                        .font(.headline)
-
-                    Text("AI 难度")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Picker("AI 难度", selection: $difficulty) {
-                        ForEach(AIDifficulty.allCases) { d in
-                            Text(d.rawValue).tag(d)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-
-                    Text(difficulty.description)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-
-                    Text("我方执子")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Picker("我方执子", selection: $humanStone) {
-                        Text("黑棋（先手）").tag(Stone.black)
-                        Text("白棋（后手）").tag(Stone.white)
-                    }
-                    .pickerStyle(.segmented)
-
-                    Button {
-                        activeMode = .singlePlayer(difficulty: difficulty, humanStone: humanStone)
-                    } label: {
-                        Label("开始单机对战", systemImage: "play.fill")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .padding(.top, 4)
+                VStack(spacing: 16) {
+                    gameCard(for: .gomoku)
+                    gameCard(for: .xiangqi)
                 }
-                .padding(18)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
-                .padding(.horizontal)
+                .padding(.horizontal, 24)
 
-                // 蓝牙对战卡
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("蓝牙对战")
-                        .font(.headline)
-                    Text("两台设备靠近直连，不连外网、无需配对")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Button {
-                        showBluetoothLobby = true
-                    } label: {
-                        Label("创建 / 加入房间", systemImage: "antenna.radiowaves.left.and.right")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                }
-                .padding(18)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
-                .padding(.horizontal)
-
-                Text("15×15 休闲规则 · 连五即胜")
+                Spacer()
+                Text("不连外网 · 无需配对")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                    .padding(.bottom, 12)
-                }
+                    .padding(.bottom, 20)
             }
         }
-        .fullScreenCover(isPresented: $showBluetoothLobby) {
-            BluetoothLobbyView(service: bt, onConnected: {
-                showBluetoothLobby = false
-                activeMode = .bluetooth
-            }, onBack: {
-                showBluetoothLobby = false
-            })
-        }
-        .fullScreenCover(item: $activeMode) { mode in
-            GameView(vm: GameViewModel(mode: mode), onBackToMenu: {
-                activeMode = nil
-            })
+        .fullScreenCover(item: $selectedGame) { kind in
+            switch kind {
+            case .gomoku:
+                GomokuMenuView { selectedGame = nil }
+            case .xiangqi:
+                XiangqiMenuView { selectedGame = nil }
+            }
         }
     }
-}
 
-extension GameMode: Identifiable {
-    var id: String {
-        switch self {
-        case .singlePlayer(let d, let s): return "single-\(d.rawValue)-\(s.rawValue)"
-        case .bluetooth: return "bluetooth"
+    private func gameCard(for kind: GameKind) -> some View {
+        Button { selectedGame = kind } label: {
+            HStack(spacing: 18) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(kind == .gomoku ? Color.black.opacity(0.08) : Color(red: 0.78, green: 0.16, blue: 0.12).opacity(0.12))
+                        .frame(width: 68, height: 68)
+                    if kind == .gomoku {
+                        HStack(spacing: -6) {
+                            Circle().fill(.black).frame(width: 26, height: 26)
+                                .overlay(Circle().stroke(Color.primary.opacity(0.25), lineWidth: 1))
+                            Circle().fill(.white).frame(width: 26, height: 26)
+                                .overlay(Circle().stroke(Color.gray, lineWidth: 1))
+                        }
+                    } else {
+                        Text("将")
+                            .font(.system(size: 32, weight: .bold))
+                            .foregroundColor(Color(red: 0.72, green: 0.12, blue: 0.10))
+                            .frame(width: 48, height: 48)
+                            .background(Circle().fill(Color(red: 0.98, green: 0.90, blue: 0.78)))
+                            .overlay(Circle().stroke(Color(red: 0.72, green: 0.16, blue: 0.12), lineWidth: 2))
+                    }
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(kind.displayName)
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundColor(.primary)
+                    Text(kind.subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(18)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
+        .buttonStyle(.plain)
     }
 }

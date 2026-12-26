@@ -22,6 +22,14 @@ enum GameMessage: Codable, Equatable {
     case role(stone: Stone)
     /// 简单文本提示（如「对方请求悔棋」）
     case notice(String)
+    /// 象棋走法
+    case xiangqiMove(fromRow: Int, fromCol: Int, toRow: Int, toCol: Int)
+    /// 象棋全量同步（连接建立 / 悔棋 / 重开后主机权威同步）
+    case xiangqiSync(moves: [XiangqiMove], turn: XiangqiSide)
+    /// 象棋角色分配（主机通知客户端执子）
+    case xiangqiRole(side: XiangqiSide)
+    /// 象棋认输
+    case xiangqiResign(side: XiangqiSide)
 }
 
 /// 编解码工具

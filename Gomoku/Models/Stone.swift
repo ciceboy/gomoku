@@ -38,11 +38,11 @@ enum AIDifficulty: String, CaseIterable, Identifiable, Equatable {
 
     var description: String {
         switch self {
-        case .easy: return "随手下，偶尔会漏防"
-        case .medium: return "攻防兼顾，有来有回"
-        case .hard: return "预判反击，会造双杀"
-        case .master: return "两层推演，兼顾攻防与连杀"
-        case .grandmaster: return "三层深搜 + 连续冲四杀，极难击败"
+        case .easy: return "休闲手感，落点随机，偶尔漏防"
+        case .medium: return "完整棋型识别，攻防兼顾，会堵活三冲四"
+        case .hard: return "两层推演 + 连续冲四连杀，主动造势"
+        case .master: return "三层 α-β 搜索 + 攻防 VCF，兼顾双杀"
+        case .grandmaster: return "四层深搜 + 连续冲四杀与拆杀，极难击败"
         }
     }
 }

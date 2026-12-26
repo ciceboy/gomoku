@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>五子棋</string>
+	<string>棋类对战</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIApplicationSceneManifest</key>
@@ -16,14 +16,15 @@
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>用于与附近设备通过蓝牙/Wi-Fi 直连对战五子棋，不需要连接互联网</string>
+	<string>用于与附近设备通过蓝牙/Wi-Fi 直连对战五子棋或中国象棋，不需要连接互联网</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_gomoku-bt._tcp</string>
+		<string>_xiangqi-bt._tcp</string>
 	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>用于与附近设备通过蓝牙直连对战五子棋</string>
+	<string>用于与附近设备通过蓝牙直连对战五子棋或中国象棋</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
-	<string>用于与附近设备通过蓝牙直连对战五子棋</string>
+	<string>用于与附近设备通过蓝牙直连对战五子棋或中国象棋</string>
 </dict>
 </plist>

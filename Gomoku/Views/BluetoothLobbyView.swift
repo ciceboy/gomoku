@@ -44,12 +44,19 @@ struct BluetoothLobbyView: View {
     let onConnected: () -> Void
     let onBack: () -> Void
 
+    private var roleDescription: String {
+        if service.gameKind == .gomoku {
+            return asHost ? "你执黑棋（先手）" : "你执白棋（后手）"
+        }
+        return asHost ? "你执红方（先手）" : "你执黑方（后手）"
+    }
+
     var body: some View {
         VStack(spacing: 24) {
-            Text("蓝牙对战")
+            Text("蓝牙对战 · \(service.gameKind.displayName)")
                 .font(.largeTitle.bold())
 
-            Text("两台设备靠近即可直连，不需要互联网、不需要配对\n主机执黑先手，客户端执白后手")
+            Text("两台设备靠近即可直连，不需要互联网、不需要配对\n\(service.gameKind == .gomoku ? "主机执黑先手，客户端执白后手" : "主机执红先手，客户端执黑后手")")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -67,7 +74,7 @@ struct BluetoothLobbyView: View {
                         .foregroundStyle(.green)
                     Text("已连接：\(service.peerName ?? "对手")")
                         .font(.headline)
-                    Text(asHost ? "你执黑棋（先手）" : "你执白棋（后手）")
+                    Text(roleDescription)
                         .foregroundStyle(.secondary)
                     Button("开始对局") { onConnected() }
                         .buttonStyle(.borderedProminent)
@@ -81,7 +88,7 @@ struct BluetoothLobbyView: View {
                         service.resetSession()
                         service.startHosting()
                     } label: {
-                        Label("创建房间（执黑先手）", systemImage: "radio")
+                        Label("创建房间（\(service.gameKind == .gomoku ? "执黑" : "执红")先手）", systemImage: "radio")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -93,7 +100,7 @@ struct BluetoothLobbyView: View {
                         service.attachAsGuest()
                         showBrowser = true
                     } label: {
-                        Label("加入附近房间（执白后手）", systemImage: "antenna.radiowaves.left.and.right")
+                        Label("加入附近房间（\(service.gameKind == .gomoku ? "执白" : "执黑")后手）", systemImage: "antenna.radiowaves.left.and.right")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)

@@ -99,6 +99,42 @@ final class AITests: XCTestCase {
         }
     }
 
+    /// 跳冲四成五：黑棋 (5,3)(5,4)(5,6)(5,7)，落 (5,5) 填补跳空即连五，全档必须抓住
+    func testJumpFourWin() {
+        let b = makeBoard(black: [(5, 3), (5, 4), (5, 6), (5, 7)],
+                          white: [(10, 0), (10, 1), (10, 2), (10, 3)])
+        XCTAssertEqual(b.currentTurn, .black)
+        for diff in AIDifficulty.allCases {
+            let move = GomokuAI.bestMove(for: .black, on: b, difficulty: diff)
+            XCTAssertEqual(move, BoardCoord(row: 5, col: 5), "\(diff.rawValue) 应填补跳空成五")
+        }
+    }
+
+    /// 跳冲四防守：白棋 (5,3)(5,4)(5,6)(5,7)，黑必须堵跳空 (5,5)，否则白下一手成五
+    func testBlockJumpFour() {
+        // 黑棋分散放置，避免自己也有一步成五抢先
+        let b = makeBoard(black: [(10, 0), (10, 2), (10, 4), (10, 6)],
+                          white: [(5, 3), (5, 4), (5, 6), (5, 7)])
+        XCTAssertEqual(b.currentTurn, .black)
+        for diff in [AIDifficulty.medium, .hard, .master, .grandmaster] {
+            let move = GomokuAI.bestMove(for: .black, on: b, difficulty: diff)
+            XCTAssertEqual(move, BoardCoord(row: 5, col: 5), "\(diff.rawValue) 应堵白棋跳冲四")
+        }
+    }
+
+    /// 跳活三防守：白棋 (5,5)(5,6)(5,8) 成跳活三，填 (5,7) 即活四，中高档应提前封堵
+    func testBlockJumpLiveThree() {
+        let b = makeBoard(black: [(10, 0), (10, 1), (10, 2)],
+                          white: [(5, 5), (5, 6), (5, 8)])
+        XCTAssertEqual(b.currentTurn, .black)
+        for diff in [AIDifficulty.medium, .hard, .master, .grandmaster] {
+            let move = GomokuAI.bestMove(for: .black, on: b, difficulty: diff)
+            XCTAssertTrue(move == BoardCoord(row: 5, col: 7) || move == BoardCoord(row: 5, col: 4)
+                            || move == BoardCoord(row: 5, col: 9),
+                          "\(diff.rawValue) 应封堵白棋跳活三，实际落 \(String(describing: move))")
+        }
+    }
+
     func testMessageCodecRoundTrip() {
         let messages: [GameMessage] = [
             .move(row: 7, col: 7, stone: .black),

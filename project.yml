@@ -30,17 +30,18 @@ targets:
     info:
       path: Gomoku/Info.plist
       properties:
-        CFBundleDisplayName: 五子棋
+        CFBundleDisplayName: 棋类对战
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        NSLocalNetworkUsageDescription: "用于与附近设备通过蓝牙/Wi-Fi 直连对战五子棋，不需要连接互联网"
+        NSLocalNetworkUsageDescription: "用于与附近设备通过蓝牙/Wi-Fi 直连对战五子棋或中国象棋，不需要连接互联网"
         NSBonjourServices:
           - _gomoku-bt._tcp
-        NSBluetoothAlwaysUsageDescription: "用于与附近设备通过蓝牙直连对战五子棋"
-        NSBluetoothPeripheralUsageDescription: "用于与附近设备通过蓝牙直连对战五子棋"
+          - _xiangqi-bt._tcp
+        NSBluetoothAlwaysUsageDescription: "用于与附近设备通过蓝牙直连对战五子棋或中国象棋"
+        NSBluetoothPeripheralUsageDescription: "用于与附近设备通过蓝牙直连对战五子棋或中国象棋"
 
   GomokuTests:
     type: bundle.unit-test

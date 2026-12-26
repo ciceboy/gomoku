@@ -11,7 +11,9 @@ final class BluetoothService: NSObject, ObservableObject,
 
     static let shared = BluetoothService()
 
-    private let serviceType = "gomoku-bt"
+    /// 当前游戏类型，进入不同游戏的蓝牙房间前由界面设置，避免两种游戏互相搜到
+    private(set) var gameKind: GameKind = .gomoku
+    private var serviceType: String { gameKind.serviceType }
     private let peerID: MCPeerID
     private(set) var session: MCSession!
     private var advertiser: MCNearbyServiceAdvertiser?
@@ -67,6 +69,14 @@ final class BluetoothService: NSObject, ObservableObject,
             return String(raw[..<idx])
         }
         return raw
+    }
+
+    /// 进入某个游戏的蓝牙房间前调用，切换广播/浏览的服务类型
+    func setGameKind(_ kind: GameKind) {
+        if gameKind != kind {
+            disconnect()
+            gameKind = kind
+        }
     }
 
     /// 生成本机用于浏览的 browser（供 MCBrowserViewController 首次连接使用）
