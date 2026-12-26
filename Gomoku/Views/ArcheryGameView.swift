@@ -5,6 +5,12 @@ struct ArcheryGameView: View {
     @StateObject var vm: ArcheryGameViewModel
     let onBackToMenu: () -> Void
 
+    /// ViewModel 只在这里以 autoclosure 形式交给 StateObject，避免重绘时反复创建。
+    init(mode: ArcheryGameMode, onBackToMenu: @escaping () -> Void) {
+        _vm = StateObject(wrappedValue: ArcheryGameViewModel(mode: mode))
+        self.onBackToMenu = onBackToMenu
+    }
+
     var body: some View {
         ZStack {
             LinearGradient(colors: [Color(red: 0.97, green: 0.94, blue: 0.86),

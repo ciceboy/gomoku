@@ -4,8 +4,13 @@ import SwiftUI
 struct GomokuMenuView: View {
     @State private var difficulty: AIDifficulty = .medium
     @State private var humanStone: Stone = .black
-    @State private var activeMode: GameMode?
-    @State private var showBluetoothLobby = false
+    /// 大厅与对局共用一个 fullScreenCover 内的 stage，避免「关大厅」和「开对局」同帧竞争
+    private enum Stage {
+        case lobby
+        case game(GameMode)
+    }
+    @State private var stage: Stage = .lobby
+    @State private var showStage = false
     let onBack: () -> Void
 
     private let bt = BluetoothService.shared
@@ -71,7 +76,8 @@ struct GomokuMenuView: View {
                         .pickerStyle(.segmented)
 
                         Button {
-                            activeMode = .singlePlayer(difficulty: difficulty, humanStone: humanStone)
+                            stage = .game(.singlePlayer(difficulty: difficulty, humanStone: humanStone))
+                            showStage = true
                         } label: {
                             Label("开始单机对战", systemImage: "play.fill")
                                 .frame(maxWidth: .infinity)
@@ -90,7 +96,8 @@ struct GomokuMenuView: View {
                             .font(.caption).foregroundStyle(.secondary)
                         Button {
                             bt.setGameKind(.gomoku)
-                            showBluetoothLobby = true
+                            stage = .lobby
+                            showStage = true
                         } label: {
                             Label("创建 / 加入房间", systemImage: "antenna.radiowaves.left.and.right")
                                 .frame(maxWidth: .infinity)
@@ -109,18 +116,20 @@ struct GomokuMenuView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $showBluetoothLobby) {
-            BluetoothLobbyView(service: bt, onConnected: {
-                showBluetoothLobby = false
-                activeMode = .bluetooth
-            }, onBack: {
-                showBluetoothLobby = false
-            })
-        }
-        .fullScreenCover(item: $activeMode) { mode in
-            GameView(vm: GameViewModel(mode: mode), onBackToMenu: {
-                activeMode = nil
-            })
+        .fullScreenCover(isPresented: $showStage) {
+            switch stage {
+            case .lobby:
+                BluetoothLobbyView(service: bt, onConnected: {
+                    // 同一个 cover 内切到对局页，不再同时关闭大厅 + 打开对局
+                    stage = .game(.bluetooth)
+                }, onBack: {
+                    showStage = false
+                })
+            case .game(let mode):
+                GameView(mode: mode, onBackToMenu: {
+                    showStage = false
+                })
+            }
         }
     }
 }

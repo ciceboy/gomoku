@@ -16,6 +16,8 @@ final class XiangqiGameViewModel: ObservableObject {
 
     private var aiWorkItem: DispatchWorkItem?
     private var toastWorkItem: DispatchWorkItem?
+    private var readyTimer: Timer?
+    private var matchStarted = false
     private let bt = BluetoothService.shared
 
     init(mode: XiangqiGameMode) {
@@ -27,9 +29,10 @@ final class XiangqiGameViewModel: ObservableObject {
             self.mySide = bt.isHost ? .red : .black
         }
         bindBluetooth()
-        if case .bluetooth = mode, bt.isConnected, bt.isHost {
-            bt.send(.xiangqiRole(side: .red))
-            bt.send(.xiangqiSync(moves: [], turn: .red))
+        // 蓝牙：客机进入对局后周期性发送就绪，主机收到后再下发角色与棋盘，
+        // 避免客机界面尚未绑定回调时主机抢先发送导致开局消息丢失。
+        if case .bluetooth = mode, !bt.isHost {
+            startReadyLoop()
         }
         // 单机执黑（后手）时 AI 执红先手开局
         if case .singlePlayer = mode, mySide == .black {
@@ -40,35 +43,62 @@ final class XiangqiGameViewModel: ObservableObject {
     deinit {
         aiWorkItem?.cancel()
         toastWorkItem?.cancel()
-        if case .bluetooth = mode { bt.disconnect() }
+        readyTimer?.invalidate()
+        // 蓝牙会话由界面退出时的 leaveToMenu 负责断开；这里不再主动断开，
+        // 避免 SwiftUI 重绘产生的临时 ViewModel 被销毁时误切刚建立的连接。
     }
 
     // MARK: - 蓝牙消息绑定
 
     private func bindBluetooth() {
         guard case .bluetooth = mode else { return }
-        bt.onMessage = { [weak self] message in
-            self?.handle(message)
+        bt.bind(owner: self,
+                message: { [weak self] message in self?.handle(message) },
+                connected: { [weak self] in
+                    guard let self = self else { return }
+                    self.disconnected = false
+                    self.reconnecting = false
+                    guard self.bt.isHost else { return }
+                    // 断线重连成功：主机重新分配角色并同步断点
+                    self.mySide = .red
+                    self.sendOpeningSync()
+                },
+                disconnected: { [weak self] in
+                    self?.showToast("对手已断开连接")
+                    self?.disconnected = true
+                    self?.reconnecting = false
+                },
+                connectFailed: { [weak self] in
+                    self?.reconnecting = false
+                    self?.disconnected = true
+                    self?.showToast("重连失败，请确认两台设备都已点「重新连接」")
+                })
+    }
+
+    /// 客机就绪重发循环：直到收到角色/棋盘或离开对局
+    private func startReadyLoop() {
+        matchStarted = false
+        readyTimer?.invalidate()
+        if bt.isConnected { bt.send(.ready) }
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: true) { [weak self] timer in
+            guard let self = self, !self.matchStarted, !self.bt.isHost else {
+                timer.invalidate()
+                return
+            }
+            if self.bt.isConnected { self.bt.send(.ready) }
         }
-        bt.onConnected = { [weak self] in
-            guard let self = self else { return }
-            self.disconnected = false
-            self.reconnecting = false
-            guard self.bt.isHost else { return }
-            self.mySide = .red
-            self.bt.send(.xiangqiRole(side: .red))
-            self.bt.send(.xiangqiSync(moves: self.board.moves, turn: self.board.currentTurn))
-        }
-        bt.onDisconnected = { [weak self] in
-            self?.showToast("对手已断开连接")
-            self?.disconnected = true
-            self?.reconnecting = false
-        }
-        bt.onConnectFailed = { [weak self] in
-            self?.reconnecting = false
-            self?.disconnected = true
-            self?.showToast("重连失败，请确认两台设备都已点「重新连接」")
-        }
+        readyTimer = timer
+    }
+
+    private func markStarted() {
+        matchStarted = true
+        readyTimer?.invalidate()
+        readyTimer = nil
+    }
+
+    private func sendOpeningSync() {
+        bt.send(.xiangqiRole(side: .red))
+        bt.send(.xiangqiSync(moves: board.moves, turn: board.currentTurn))
     }
 
     func reconnect() {
@@ -86,12 +116,20 @@ final class XiangqiGameViewModel: ObservableObject {
 
     private func handle(_ message: GameMessage) {
         switch message {
+        case .ready:
+            // 客机就绪：主机下发角色与当前棋盘（幂等，可重复同步）
+            guard bt.isHost else { return }
+            matchStarted = true
+            mySide = .red
+            sendOpeningSync()
+
         case .xiangqiMove(let fr, let fc, let tr, let tc):
             if board.move(fromRow: fr, fromCol: fc, toRow: tr, toCol: tc) {
                 checkResult()
             }
 
         case .xiangqiSync(let moves, let turn):
+            markStarted()
             board = XiangqiBoard(moves: moves)
             if case .ongoing = board.result, turn != board.currentTurn {
                 board.forceTurn(turn)
@@ -99,6 +137,7 @@ final class XiangqiGameViewModel: ObservableObject {
             checkResult()
 
         case .xiangqiRole(let side):
+            markStarted()
             mySide = side.opponent
 
         case .undoRequest:
@@ -245,11 +284,10 @@ final class XiangqiGameViewModel: ObservableObject {
 
     func leaveToMenu() {
         aiWorkItem?.cancel()
+        readyTimer?.invalidate()
+        readyTimer = nil
         if case .bluetooth = mode {
-            bt.onMessage = nil
-            bt.onConnected = nil
-            bt.onDisconnected = nil
-            bt.onConnectFailed = nil
+            bt.unbind(owner: self)
             bt.disconnect()
         }
     }

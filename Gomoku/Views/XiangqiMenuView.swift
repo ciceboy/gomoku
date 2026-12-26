@@ -4,8 +4,12 @@ import SwiftUI
 struct XiangqiMenuView: View {
     @State private var difficulty: AIDifficulty = .medium
     @State private var humanSide: XiangqiSide = .red
-    @State private var activeMode: XiangqiGameMode?
-    @State private var showBluetoothLobby = false
+    private enum Stage {
+        case lobby
+        case game(XiangqiGameMode)
+    }
+    @State private var stage: Stage = .lobby
+    @State private var showStage = false
     let onBack: () -> Void
 
     private let bt = BluetoothService.shared
@@ -71,7 +75,8 @@ struct XiangqiMenuView: View {
                         .pickerStyle(.segmented)
 
                         Button {
-                            activeMode = .singlePlayer(difficulty: difficulty, humanSide: humanSide)
+                            stage = .game(.singlePlayer(difficulty: difficulty, humanSide: humanSide))
+                            showStage = true
                         } label: {
                             Label("开始单机对战", systemImage: "play.fill")
                                 .frame(maxWidth: .infinity)
@@ -91,7 +96,8 @@ struct XiangqiMenuView: View {
                             .foregroundStyle(.secondary)
                         Button {
                             bt.setGameKind(.xiangqi)
-                            showBluetoothLobby = true
+                            stage = .lobby
+                            showStage = true
                         } label: {
                             Label("创建 / 加入房间", systemImage: "antenna.radiowaves.left.and.right")
                                 .frame(maxWidth: .infinity)
@@ -110,18 +116,19 @@ struct XiangqiMenuView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $showBluetoothLobby) {
-            BluetoothLobbyView(service: bt, onConnected: {
-                showBluetoothLobby = false
-                activeMode = .bluetooth
-            }, onBack: {
-                showBluetoothLobby = false
-            })
-        }
-        .fullScreenCover(item: $activeMode) { mode in
-            XiangqiGameView(vm: XiangqiGameViewModel(mode: mode), onBackToMenu: {
-                activeMode = nil
-            })
+        .fullScreenCover(isPresented: $showStage) {
+            switch stage {
+            case .lobby:
+                BluetoothLobbyView(service: bt, onConnected: {
+                    stage = .game(.bluetooth)
+                }, onBack: {
+                    showStage = false
+                })
+            case .game(let mode):
+                XiangqiGameView(mode: mode, onBackToMenu: {
+                    showStage = false
+                })
+            }
         }
     }
 }

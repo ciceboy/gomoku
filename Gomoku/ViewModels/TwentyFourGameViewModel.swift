@@ -113,20 +113,18 @@ final class TwentyFourGameViewModel: ObservableObject {
 
     private func bindBluetooth() {
         guard case .bluetooth(_, _) = mode else { return }
-        bt.onMessage = { [weak self] message in
-            self?.handle(message)
-        }
-        bt.onDisconnected = { [weak self] in
-            guard let self = self else { return }
-            self.disconnected = true
-            self.stopTickTimer()
-            self.countdownTimer?.invalidate()
-            self.countdown = 0
-        }
-        bt.onConnectFailed = { [weak self] in
-            self?.disconnected = true
-        }
-        bt.onConnected = nil
+        bt.bind(owner: self,
+                message: { [weak self] message in self?.handle(message) },
+                disconnected: { [weak self] in
+                    guard let self = self else { return }
+                    self.disconnected = true
+                    self.stopTickTimer()
+                    self.countdownTimer?.invalidate()
+                    self.countdown = 0
+                },
+                connectFailed: { [weak self] in
+                    self?.disconnected = true
+                })
     }
 
     private func handle(_ message: GameMessage) {
@@ -883,10 +881,7 @@ final class TwentyFourGameViewModel: ObservableObject {
         toastWorkItem?.cancel()
         toastWorkItem = nil
         if case .bluetooth(_, _) = mode {
-            bt.onMessage = nil
-            bt.onConnected = nil
-            bt.onDisconnected = nil
-            bt.onConnectFailed = nil
+            bt.unbind(owner: self)
             bt.disconnect()
         }
     }

@@ -178,7 +178,12 @@ struct BluetoothLobbyView: View {
         }
         .onReceive(service.$isConnected.dropFirst()) { value in
             connected = value
-            if value { showBrowser = false }
+            if value {
+                // 稍等片刻再收起浏览器，避免连接刚刚建立就销毁 MCBrowserViewController
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    if service.isConnected { showBrowser = false }
+                }
+            }
         }
         .onAppear {
             connected = service.isConnected

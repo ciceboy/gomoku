@@ -5,6 +5,13 @@ struct GameView: View {
     @StateObject var vm: GameViewModel
     let onBackToMenu: () -> Void
 
+    /// ViewModel 只在这里以 autoclosure 形式交给 StateObject：
+    /// 即使 SwiftUI 重绘时多次调用菜单的 fullScreenCover 闭包，也不会反复创建 ViewModel。
+    init(mode: GameMode, onBackToMenu: @escaping () -> Void) {
+        _vm = StateObject(wrappedValue: GameViewModel(mode: mode))
+        self.onBackToMenu = onBackToMenu
+    }
+
     private var canPlay: Bool {
         vm.board.currentTurn == vm.myStone && !vm.aiThinking
             && vm.pendingRequest == nil

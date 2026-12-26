@@ -3,8 +3,12 @@ import SwiftUI
 /// 弓箭对决主菜单：单机五档 / 蓝牙 10 局对战
 struct ArcheryMenuView: View {
     @State private var difficulty: ArcheryDifficulty = .easy
-    @State private var activeMode: ArcheryGameMode?
-    @State private var showBluetoothLobby = false
+    private enum Stage {
+        case lobby
+        case game(ArcheryGameMode)
+    }
+    @State private var stage: Stage = .lobby
+    @State private var showStage = false
     let onBack: () -> Void
 
     private let bt = BluetoothService.shared
@@ -70,7 +74,8 @@ struct ArcheryMenuView: View {
                             .foregroundStyle(.secondary)
 
                         Button {
-                            activeMode = .single(difficulty)
+                            stage = .game(.single(difficulty))
+                            showStage = true
                         } label: {
                             Label("开始单机对战", systemImage: "play.fill")
                                 .frame(maxWidth: .infinity)
@@ -92,7 +97,8 @@ struct ArcheryMenuView: View {
                             .fixedSize(horizontal: false, vertical: true)
                         Button {
                             bt.setGameKind(.archery)
-                            showBluetoothLobby = true
+                            stage = .lobby
+                            showStage = true
                         } label: {
                             Label("创建 / 加入房间", systemImage: "antenna.radiowaves.left.and.right")
                                 .frame(maxWidth: .infinity)
@@ -113,18 +119,19 @@ struct ArcheryMenuView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $showBluetoothLobby) {
-            BluetoothLobbyView(service: bt, onConnected: {
-                showBluetoothLobby = false
-                activeMode = .bluetooth
-            }, onBack: {
-                showBluetoothLobby = false
-            })
-        }
-        .fullScreenCover(item: $activeMode) { mode in
-            ArcheryGameView(vm: ArcheryGameViewModel(mode: mode), onBackToMenu: {
-                activeMode = nil
-            })
+        .fullScreenCover(isPresented: $showStage) {
+            switch stage {
+            case .lobby:
+                BluetoothLobbyView(service: bt, onConnected: {
+                    stage = .game(.bluetooth)
+                }, onBack: {
+                    showStage = false
+                })
+            case .game(let mode):
+                ArcheryGameView(mode: mode, onBackToMenu: {
+                    showStage = false
+                })
+            }
         }
     }
 }

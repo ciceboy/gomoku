@@ -4,8 +4,12 @@ import SwiftUI
 struct TwentyFourMenuView: View {
     @State private var btMode: TwentyFourNetMode = .race
     @State private var calcMode: TwentyFourCalcMode = .integer
-    @State private var activeMode: TwentyFourGameMode?
-    @State private var showBluetoothLobby = false
+    private enum Stage {
+        case lobby
+        case game(TwentyFourGameMode)
+    }
+    @State private var stage: Stage = .lobby
+    @State private var showStage = false
     let onBack: () -> Void
 
     private let bt = BluetoothService.shared
@@ -76,7 +80,8 @@ struct TwentyFourMenuView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Button {
-                            activeMode = .single(calcMode)
+                            stage = .game(.single(calcMode))
+                            showStage = true
                         } label: {
                             Label("开始单人挑战", systemImage: "play.fill")
                                 .frame(maxWidth: .infinity)
@@ -111,7 +116,8 @@ struct TwentyFourMenuView: View {
                             .fixedSize(horizontal: false, vertical: true)
                         Button {
                             bt.setGameKind(.twentyFour)
-                            showBluetoothLobby = true
+                            stage = .lobby
+                            showStage = true
                         } label: {
                             Label("创建 / 加入房间", systemImage: "antenna.radiowaves.left.and.right")
                                 .frame(maxWidth: .infinity)
@@ -132,18 +138,19 @@ struct TwentyFourMenuView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $showBluetoothLobby) {
-            BluetoothLobbyView(service: bt, onConnected: {
-                showBluetoothLobby = false
-                activeMode = .bluetooth(btMode, calcMode)
-            }, onBack: {
-                showBluetoothLobby = false
-            })
-        }
-        .fullScreenCover(item: $activeMode) { mode in
-            TwentyFourGameView(vm: TwentyFourGameViewModel(mode: mode), onBackToMenu: {
-                activeMode = nil
-            })
+        .fullScreenCover(isPresented: $showStage) {
+            switch stage {
+            case .lobby:
+                BluetoothLobbyView(service: bt, onConnected: {
+                    stage = .game(.bluetooth(btMode, calcMode))
+                }, onBack: {
+                    showStage = false
+                })
+            case .game(let mode):
+                TwentyFourGameView(mode: mode, onBackToMenu: {
+                    showStage = false
+                })
+            }
         }
     }
 }

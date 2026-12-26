@@ -30,12 +30,40 @@ final class BluetoothService: NSObject, ObservableObject,
     /// 最近错误信息
     @Published var lastError: String?
 
-    var onMessage: ((GameMessage) -> Void)?
-    var onConnected: (() -> Void)?
-    var onDisconnected: (() -> Void)?
+    private(set) var onMessage: ((GameMessage) -> Void)?
+    private(set) var onConnected: (() -> Void)?
+    private(set) var onDisconnected: (() -> Void)?
+    /// 广播状态变化（暂未使用，保留供界面将来订阅）
     var onAdvertisingChanged: ((Bool) -> Void)?
     /// 连接超时/失败时通知界面收起浏览器，允许重试
     var onConnectFailed: (() -> Void)?
+
+    /// 当前回调的归属者（弱引用）：只有归属者本人退出时才允许清除回调，
+    /// 避免 SwiftUI 重绘产生的临时 ViewModel 被销毁时把新对局页的回调清掉。
+    private weak var handlerOwner: AnyObject?
+
+    /// 由 ViewModel 绑定对局回调，并登记归属者；后绑定者自然覆盖旧绑定
+    func bind(owner: AnyObject,
+              message: @escaping (GameMessage) -> Void,
+              connected: (() -> Void)? = nil,
+              disconnected: (() -> Void)? = nil,
+              connectFailed: (() -> Void)? = nil) {
+        handlerOwner = owner
+        onMessage = message
+        onConnected = connected
+        onDisconnected = disconnected
+        onConnectFailed = connectFailed
+    }
+
+    /// 仅当调用者仍是当前绑定者时才清除回调，避免旧页面误清新页面
+    func unbind(owner: AnyObject) {
+        guard handlerOwner === owner else { return }
+        handlerOwner = nil
+        onMessage = nil
+        onConnected = nil
+        onDisconnected = nil
+        onConnectFailed = nil
+    }
 
     private var connectTimeoutWorkItem: DispatchWorkItem?
     /// 是否已有对手接入（用于邀请判断，避免残留会话的 connectedPeers 误判）
@@ -262,9 +290,13 @@ final class BluetoothService: NSObject, ObservableObject,
                 self.lastPeerDisplayName = peerID.displayName
                 self.cancelConnectTimeout()
                 self.peerName = Self.friendlyName(from: peerID.displayName)
-                self.stopHosting()
-                self.stopBrowsing()
                 if first { self.onConnected?() }
+                // 延迟停止广播/浏览：连接刚建立时立刻停 advertiser/browser 有概率把会话打断
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                    guard let self = self, self.isConnected else { return }
+                    self.stopHosting()
+                    self.stopBrowsing()
+                }
             case .notConnected:
                 let was = self.isConnected
                 let wasConnecting = self.isConnecting

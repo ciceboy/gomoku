@@ -5,6 +5,12 @@ struct XiangqiGameView: View {
     @StateObject var vm: XiangqiGameViewModel
     let onBackToMenu: () -> Void
 
+    /// ViewModel 只在这里以 autoclosure 形式交给 StateObject，避免重绘时反复创建。
+    init(mode: XiangqiGameMode, onBackToMenu: @escaping () -> Void) {
+        _vm = StateObject(wrappedValue: XiangqiGameViewModel(mode: mode))
+        self.onBackToMenu = onBackToMenu
+    }
+
     private var canPlay: Bool {
         vm.board.currentTurn == vm.mySide && !vm.aiThinking
             && vm.pendingRequest == nil

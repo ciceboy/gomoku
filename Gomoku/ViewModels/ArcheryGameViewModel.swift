@@ -85,16 +85,10 @@ final class ArcheryGameViewModel: ObservableObject {
 
     private func bindBluetooth() {
         guard case .bluetooth = mode else { return }
-        bt.onMessage = { [weak self] message in
-            self?.handle(message)
-        }
-        bt.onDisconnected = { [weak self] in
-            self?.handleDisconnected()
-        }
-        bt.onConnectFailed = { [weak self] in
-            self?.handleDisconnected()
-        }
-        bt.onConnected = nil
+        bt.bind(owner: self,
+                message: { [weak self] message in self?.handle(message) },
+                disconnected: { [weak self] in self?.handleDisconnected() },
+                connectFailed: { [weak self] in self?.handleDisconnected() })
     }
 
     private func handleDisconnected() {
@@ -465,10 +459,7 @@ final class ArcheryGameViewModel: ObservableObject {
         toastWorkItem?.cancel()
         toastWorkItem = nil
         if case .bluetooth = mode {
-            bt.onMessage = nil
-            bt.onConnected = nil
-            bt.onDisconnected = nil
-            bt.onConnectFailed = nil
+            bt.unbind(owner: self)
             bt.disconnect()
         }
     }

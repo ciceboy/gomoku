@@ -30,6 +30,8 @@ enum GameMessage: Codable, Equatable {
     case xiangqiRole(side: XiangqiSide)
     /// 象棋认输
     case xiangqiResign(side: XiangqiSide)
+    /// 五子棋 / 象棋：客机就绪，通知主机可以开局（主机收到后下发角色与棋盘）
+    case ready
     /// 24 点：客机就绪，通知主机可以开始（主机收到后下发状态）
     case tfReady
     /// 24 点：主机权威状态广播
