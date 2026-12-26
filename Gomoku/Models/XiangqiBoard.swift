@@ -79,7 +79,7 @@ struct XiangqiBoard: Equatable {
     mutating func apply(_ move: XiangqiMove) -> Bool {
         guard case .ongoing = result,
               move.piece.side == currentTurn,
-              piece(at: move.fromRow, move.fromCol) == move.piece,
+              piece(at: move.fromRow, col: move.fromCol) == move.piece,
               isPseudoLegal(move),
               isLegal(move) else { return false }
         applyForced(move)
@@ -98,9 +98,9 @@ struct XiangqiBoard: Equatable {
     /// 从坐标落子（自动构造 XiangqiMove），供 UI 调用
     @discardableResult
     mutating func move(fromRow: Int, fromCol: Int, toRow: Int, toCol: Int) -> Bool {
-        guard let p = piece(at: fromRow, fromCol), p.side == currentTurn else { return false }
+        guard let p = piece(at: fromRow, col: fromCol), p.side == currentTurn else { return false }
         let m = XiangqiMove(fromRow: fromRow, fromCol: fromCol, toRow: toRow, toCol: toCol,
-                            piece: p, captured: piece(at: toRow, toCol))
+                            piece: p, captured: piece(at: toRow, col: toCol))
         return apply(m)
     }
 
@@ -148,13 +148,13 @@ struct XiangqiBoard: Equatable {
 
     /// 伪合法走法（不含「走完后自己是否被将军」检查）
     func pseudoLegalMoves(from coord: XiangqiCoord) -> [XiangqiMove] {
-        guard let p = piece(at: coord.row, coord.col) else { return [] }
+        guard let p = piece(at: coord.row, col: coord.col) else { return [] }
         var result: [XiangqiMove] = []
         let targets = pseudoLegalTargets(for: p, at: coord)
         for t in targets {
             result.append(XiangqiMove(fromRow: coord.row, fromCol: coord.col,
                                       toRow: t.row, toCol: t.col,
-                                      piece: p, captured: piece(at: t.row, t.col)))
+                                      piece: p, captured: piece(at: t.row, col: t.col)))
         }
         return result
     }
@@ -264,8 +264,8 @@ struct XiangqiBoard: Equatable {
 
     /// 走法是否合法（走完后己方将不被将军）
     func isLegal(_ move: XiangqiMove) -> Bool {
-        guard let p = piece(at: move.fromRow, move.fromCol), p == move.piece,
-              move.captured == piece(at: move.toRow, move.toCol),
+        guard let p = piece(at: move.fromRow, col: move.fromCol), p == move.piece,
+              move.captured == piece(at: move.toRow, col: move.toCol),
               move.captured?.side != p.side else { return false }
         var after = self
         after.grid[move.fromRow][move.fromCol] = nil
