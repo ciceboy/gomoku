@@ -38,7 +38,7 @@ enum AIDifficulty: String, CaseIterable, Identifiable, Equatable {
 
     var description: String {
         switch self {
-        case .easy: return "休闲手感，落点随机，偶尔漏防"
+        case .easy: return "休闲手感，会堵冲四，偶尔走偏"
         case .medium: return "完整棋型识别，攻防兼顾，会堵活三冲四"
         case .hard: return "两层推演 + 连续冲四连杀，主动造势"
         case .master: return "三层 α-β 搜索 + 攻防 VCF，兼顾双杀"

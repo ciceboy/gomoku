@@ -3,6 +3,7 @@ import SwiftUI
 /// 24 点主菜单：单人挑战 / 蓝牙竞速 / 蓝牙抢答
 struct TwentyFourMenuView: View {
     @State private var btMode: TwentyFourNetMode = .race
+    @State private var calcMode: TwentyFourCalcMode = .integer
     @State private var activeMode: TwentyFourGameMode?
     @State private var showBluetoothLobby = false
     let onBack: () -> Void
@@ -49,6 +50,25 @@ struct TwentyFourMenuView: View {
                             .padding(.horizontal)
                     }
 
+                    // 计算规则（整数 / 分数）
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("计算规则").font(.headline)
+                        Picker("计算规则", selection: $calcMode) {
+                            Text("整数模式").tag(TwentyFourCalcMode.integer)
+                            Text("分数模式").tag(TwentyFourCalcMode.fraction)
+                        }
+                        .pickerStyle(.segmented)
+                        Text(calcMode == .integer
+                             ? "只用整数计算，÷ 必须整除；出题保证有整数解"
+                             : "允许分数中间结果，如 8 ÷ (3 − 8 ÷ 3) = 24")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(18)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+                    .padding(.horizontal)
+
                     // 单人挑战
                     VStack(alignment: .leading, spacing: 10) {
                         Text("单人挑战").font(.headline)
@@ -56,7 +76,7 @@ struct TwentyFourMenuView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Button {
-                            activeMode = .single
+                            activeMode = .single(calcMode)
                         } label: {
                             Label("开始单人挑战", systemImage: "play.fill")
                                 .frame(maxWidth: .infinity)
@@ -85,6 +105,10 @@ struct TwentyFourMenuView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                        Text("对战的整数 / 分数规则由主机创建房间时的选择决定，客机会自动同步")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                         Button {
                             bt.setGameKind(.twentyFour)
                             showBluetoothLobby = true
@@ -99,7 +123,9 @@ struct TwentyFourMenuView: View {
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
                     .padding(.horizontal)
 
-                    Text("每个数字必须且只能使用一次 · 支持分数解")
+                    Text(calcMode == .integer
+                         ? "每个数字必须且只能使用一次 · 当前：整数模式"
+                         : "每个数字必须且只能使用一次 · 当前：分数模式")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .padding(.bottom, 12)
@@ -109,7 +135,7 @@ struct TwentyFourMenuView: View {
         .fullScreenCover(isPresented: $showBluetoothLobby) {
             BluetoothLobbyView(service: bt, onConnected: {
                 showBluetoothLobby = false
-                activeMode = .bluetooth(btMode)
+                activeMode = .bluetooth(btMode, calcMode)
             }, onBack: {
                 showBluetoothLobby = false
             })

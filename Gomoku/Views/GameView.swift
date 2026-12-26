@@ -48,14 +48,16 @@ struct GameView: View {
             .padding(.horizontal, 12)
             .padding(.top, 8)
 
-            // 棋盘：占满宽度
+            // 棋盘：占满宽度，并在顶部状态栏与底部操作栏之间垂直居中
+            Spacer(minLength: 0)
+
             BoardView(board: vm.board, myStone: vm.myStone, canPlay: canPlay) { r, c in
                 vm.play(row: r, col: c)
             }
             .aspectRatio(1, contentMode: .fit)
             .padding(.horizontal, 6)
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 0)
 
             // 底部操作栏
             HStack(spacing: 10) {

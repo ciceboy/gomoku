@@ -19,14 +19,19 @@ struct TwentyFourGameView: View {
                     waitingView
                     Spacer()
                 } else {
-                    ScrollView(showsIndicators: false) {
-                        VStack(spacing: 12) {
-                            numberCards
-                            expressionBox
-                            hintArea
-                            actionArea
+                    GeometryReader { geo in
+                        ScrollView(showsIndicators: false) {
+                            VStack(spacing: 12) {
+                                numberCards
+                                expressionBox
+                                hintArea
+                                actionArea
+                            }
+                            .padding(.vertical, 12)
+                            .frame(maxWidth: .infinity,
+                                   minHeight: geo.size.height,
+                                   alignment: .center)
                         }
-                        .padding(.bottom, 18)
                     }
                 }
             }
@@ -75,6 +80,8 @@ struct TwentyFourGameView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("24点 · \(vm.modeTitle)")
                     .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Text(vm.progressText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -140,8 +147,8 @@ struct TwentyFourGameView: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 4)
-        } else if vm.mode == .single {
-            Text("四个数字各用一次 · 支持分数与括号")
+        } else if vm.isSingle {
+            Text(vm.calcMode.ruleHint)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -151,7 +158,7 @@ struct TwentyFourGameView: View {
 
     @ViewBuilder
     private var actionArea: some View {
-        if case .bluetooth(.buzz) = vm.mode {
+        if case .bluetooth(.buzz, _) = vm.mode {
             buzzArea
         } else if vm.keypadActive {
             keypad
@@ -231,7 +238,7 @@ struct TwentyFourGameView: View {
             .buttonStyle(.borderedProminent)
             .disabled(!vm.canInput)
 
-            if vm.mode == .single {
+            if vm.isSingle {
                 Button {
                     vm.skipSingle()
                 } label: {

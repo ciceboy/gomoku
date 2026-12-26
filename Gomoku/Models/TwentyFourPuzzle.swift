@@ -1,5 +1,29 @@
 import Foundation
 
+/// 24 点计算规则：整数模式只允许整数运算，分数模式允许分数中间结果
+enum TwentyFourCalcMode: String, Codable, Hashable {
+    case integer
+    case fraction
+
+    var displayName: String {
+        switch self {
+        case .integer: return "整数"
+        case .fraction: return "分数"
+        }
+    }
+
+    /// 对局内显示的规则说明
+    var ruleHint: String {
+        switch self {
+        case .integer: return "四个数字各用一次 · 只能用整数，÷ 必须整除"
+        case .fraction: return "四个数字各用一次 · 支持分数与括号"
+        }
+    }
+
+    /// 是否允许非整数的中间结果
+    var allowsFractions: Bool { self == .fraction }
+}
+
 /// 24 点题目：4 个 1~10 的数字，保证有解
 struct TwentyFourPuzzle: Codable, Equatable {
     let numbers: [Int]
@@ -82,16 +106,25 @@ struct TwentyFourRational: Equatable {
     var isTwentyFour: Bool { num == 24 && den == 1 }
 }
 
+/// 求值错误：区分算式不完整、除以 0 与整数模式下的非整数结果
+enum TwentyFourEvalError: Error, Equatable {
+    case syntax
+    case divisionByZero
+    case notInteger
+}
+
 /// 算式求值：递归下降解析，支持 + - × ÷ 与括号、标准优先级
 enum TwentyFourExpression {
-    static func evaluate(_ tokens: [TwentyFourToken]) -> TwentyFourRational? {
-        var parser = Parser(tokens: tokens)
-        guard let value = parser.parseExpression(), parser.isAtEnd else { return nil }
+    static func evaluate(_ tokens: [TwentyFourToken], allowFractions: Bool) throws -> TwentyFourRational {
+        var parser = Parser(tokens: tokens, allowFractions: allowFractions)
+        let value = try parser.parseExpression()
+        guard parser.isAtEnd else { throw TwentyFourEvalError.syntax }
         return value
     }
 
     private struct Parser {
         let tokens: [TwentyFourToken]
+        let allowFractions: Bool
         var pos = 0
 
         var isAtEnd: Bool { pos >= tokens.count }
@@ -100,45 +133,49 @@ enum TwentyFourExpression {
             isAtEnd ? nil : tokens[pos]
         }
 
-        mutating func parseExpression() -> TwentyFourRational? {
-            guard var value = parseTerm() else { return nil }
+        mutating func parseExpression() throws -> TwentyFourRational {
+            var value = try parseTerm()
             while let tok = peek(), case .op(let c) = tok, c == "+" || c == "-" {
                 pos += 1
-                guard let rhs = parseTerm() else { return nil }
+                let rhs = try parseTerm()
                 value = c == "+" ? (value + rhs) : (value - rhs)
             }
             return value
         }
 
-        private mutating func parseTerm() -> TwentyFourRational? {
-            guard var value = parseFactor() else { return nil }
+        private mutating func parseTerm() throws -> TwentyFourRational {
+            var value = try parseFactor()
             while let tok = peek(), case .op(let c) = tok, c == "*" || c == "/" {
                 pos += 1
-                guard let rhs = parseFactor() else { return nil }
+                let rhs = try parseFactor()
                 if c == "*" {
                     value = value * rhs
                 } else {
-                    guard let q = value / rhs else { return nil }
+                    guard rhs.num != 0 else { throw TwentyFourEvalError.divisionByZero }
+                    guard let q = value / rhs else { throw TwentyFourEvalError.divisionByZero }
+                    if !allowFractions && q.den != 1 {
+                        throw TwentyFourEvalError.notInteger
+                    }
                     value = q
                 }
             }
             return value
         }
 
-        private mutating func parseFactor() -> TwentyFourRational? {
-            guard let tok = peek() else { return nil }
+        private mutating func parseFactor() throws -> TwentyFourRational {
+            guard let tok = peek() else { throw TwentyFourEvalError.syntax }
             switch tok {
             case .number(let n):
                 pos += 1
                 return TwentyFourRational(n)
             case .open:
                 pos += 1
-                guard let v = parseExpression() else { return nil }
-                guard let next = peek(), next == .close else { return nil }
+                let v = try parseExpression()
+                guard let next = peek(), next == .close else { throw TwentyFourEvalError.syntax }
                 pos += 1
                 return v
             default:
-                return nil
+                throw TwentyFourEvalError.syntax
             }
         }
     }
@@ -148,34 +185,45 @@ enum TwentyFourCheck: Equatable {
     case correct
     case notUsingNumbers
     case invalidExpression
+    case notInteger
     case notTwentyFour
 }
 
 enum TwentyFourValidator {
-    static func check(tokens: [TwentyFourToken], puzzle: TwentyFourPuzzle) -> TwentyFourCheck {
+    static func check(tokens: [TwentyFourToken], puzzle: TwentyFourPuzzle,
+                      calcMode: TwentyFourCalcMode) -> TwentyFourCheck {
         let used = tokens.compactMap { tok -> Int? in
             if case .number(let n) = tok { return n }
             return nil
         }.sorted()
         guard used == puzzle.numbers.sorted() else { return .notUsingNumbers }
-        guard let value = TwentyFourExpression.evaluate(tokens) else { return .invalidExpression }
-        return value.isTwentyFour ? .correct : .notTwentyFour
+        do {
+            let value = try TwentyFourExpression.evaluate(tokens, allowFractions: calcMode.allowsFractions)
+            return value.isTwentyFour ? .correct : .notTwentyFour
+        } catch let error as TwentyFourEvalError {
+            switch error {
+            case .notInteger: return .notInteger
+            default: return .invalidExpression
+            }
+        } catch {
+            return .invalidExpression
+        }
     }
 }
 
-/// 求解器：找出一个等于 24 的算式（用于出题校验与公布答案）
+/// 求解器：按规则找出一个等于 24 的算式（用于出题校验与公布答案）
 enum TwentyFourSolver {
     private struct Item {
         let value: TwentyFourRational
         let text: String
     }
 
-    static func solution(for numbers: [Int]) -> String? {
+    static func solution(for numbers: [Int], calcMode: TwentyFourCalcMode) -> String? {
         let items = numbers.map { Item(value: TwentyFourRational($0), text: "\($0)") }
-        return combine(items)?.text
+        return combine(items, allowFractions: calcMode.allowsFractions)?.text
     }
 
-    private static func combine(_ items: [Item]) -> Item? {
+    private static func combine(_ items: [Item], allowFractions: Bool) -> Item? {
         if items.count == 1 {
             return items[0].value.isTwentyFour ? items[0] : nil
         }
@@ -192,14 +240,14 @@ enum TwentyFourSolver {
                 candidates.append(Item(value: a.value * b.value, text: "(\(a.text) × \(b.text))"))
                 candidates.append(Item(value: a.value - b.value, text: "(\(a.text) - \(b.text))"))
                 candidates.append(Item(value: b.value - a.value, text: "(\(b.text) - \(a.text))"))
-                if let d = a.value / b.value {
+                if let d = a.value / b.value, allowFractions || d.den == 1 {
                     candidates.append(Item(value: d, text: "(\(a.text) ÷ \(b.text))"))
                 }
-                if let d = b.value / a.value {
+                if let d = b.value / a.value, allowFractions || d.den == 1 {
                     candidates.append(Item(value: d, text: "(\(b.text) ÷ \(a.text))"))
                 }
                 for cand in candidates {
-                    if let solved = combine(rest + [cand]) { return solved }
+                    if let solved = combine(rest + [cand], allowFractions: allowFractions) { return solved }
                 }
             }
         }
@@ -229,8 +277,9 @@ enum TwentyFourPuzzleFactory {
     static let countPerRound = 10
     static let numberRange = 1...10
 
-    /// 生成 10 道互不重复且保证有解的题目（1~10）
-    static func makePuzzles(seed: Int, count: Int = countPerRound) -> [TwentyFourPuzzle] {
+    /// 生成 10 道互不重复且按指定规则保证有解的题目（1~10）
+    static func makePuzzles(seed: Int, count: Int = countPerRound,
+                            calcMode: TwentyFourCalcMode) -> [TwentyFourPuzzle] {
         var rng = TwentyFourSeededRandom(seed: seed)
         var used = Set<Int>()
         var result: [TwentyFourPuzzle] = []
@@ -249,7 +298,7 @@ enum TwentyFourPuzzleFactory {
             nums.sort()
             let k = key(nums)
             if used.contains(k) { continue }
-            guard TwentyFourSolver.solution(for: nums) != nil else { continue }
+            guard TwentyFourSolver.solution(for: nums, calcMode: calcMode) != nil else { continue }
             used.insert(k)
             result.append(TwentyFourPuzzle(numbers: nums))
         }
@@ -263,7 +312,7 @@ enum TwentyFourPuzzleFactory {
                             let nums = [a, b, c, d]
                             let k = key(nums)
                             if used.contains(k) { continue }
-                            guard TwentyFourSolver.solution(for: nums) != nil else { continue }
+                            guard TwentyFourSolver.solution(for: nums, calcMode: calcMode) != nil else { continue }
                             used.insert(k)
                             result.append(TwentyFourPuzzle(numbers: nums))
                             if result.count == count { break outer }
@@ -304,6 +353,7 @@ enum TwentyFourBuzzPhase: String, Codable, Equatable {
 /// 主机权威的对局状态，每次变更整包广播给客机
 struct TwentyFourNetState: Codable, Equatable {
     var mode: TwentyFourNetMode
+    var calcMode: TwentyFourCalcMode
     var seed: Int
     var questionIndex: Int
     var phase: TwentyFourBuzzPhase

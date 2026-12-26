@@ -153,12 +153,16 @@ enum GomokuAI {
 
         switch difficulty {
         case .easy:
-            // 休闲手感：25% 概率选个还不错的点，其余随机
-            if Int.random(in: 0..<10) < 3 {
+            // 休闲手感：以评分选点为主，保留少量随机性，不再全盘乱下。
+            // 会正常堵冲四、做活二、往中心靠，但不像中等档那样做威胁分级。
+            let defWeight = 1.05
+            if Int.random(in: 0..<10) < 7 {
                 return bestScoredMove(for: stone, on: board, candidates: candidates,
-                                      defWeight: 1.0, noise: 1_200, ctx: ctx)
+                                      defWeight: defWeight, noise: 600, ctx: ctx)
             }
-            return candidates.randomElement()
+            let top = rankedCandidates(candidates, for: stone, on: board, defWeight: defWeight)
+                .prefix(4).map { $0.0 }
+            return top.randomElement() ?? candidates.randomElement()
 
         case .medium:
             // 一层评分 + 关键威胁分级（活四/冲四必应，活三提前封）

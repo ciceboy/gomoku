@@ -3,13 +3,20 @@ import SwiftUI
 
 /// 24 点对局模式
 enum TwentyFourGameMode: Equatable, Identifiable {
-    case single
-    case bluetooth(TwentyFourNetMode)
+    case single(TwentyFourCalcMode)
+    case bluetooth(TwentyFourNetMode, TwentyFourCalcMode)
 
     var id: String {
         switch self {
-        case .single: return "single"
-        case .bluetooth(let mode): return "bluetooth-\(mode.rawValue)"
+        case .single(let calcMode): return "single-\(calcMode.rawValue)"
+        case .bluetooth(let mode, let calcMode): return "bluetooth-\(mode.rawValue)-\(calcMode.rawValue)"
+        }
+    }
+
+    var calcMode: TwentyFourCalcMode {
+        switch self {
+        case .single(let calcMode): return calcMode
+        case .bluetooth(_, let calcMode): return calcMode
         }
     }
 }
@@ -17,6 +24,8 @@ enum TwentyFourGameMode: Equatable, Identifiable {
 /// 24 点状态机：单人挑战 + 蓝牙竞速 / 抢答（主机权威）
 final class TwentyFourGameViewModel: ObservableObject {
     let mode: TwentyFourGameMode
+    /// 当前计算规则：整数 / 分数。蓝牙对局以主机开局同步的规则为准
+    @Published private(set) var calcMode: TwentyFourCalcMode
 
     @Published var puzzles: [TwentyFourPuzzle] = []
     @Published var tokens: [TwentyFourToken] = []
@@ -56,10 +65,11 @@ final class TwentyFourGameViewModel: ObservableObject {
 
     init(mode: TwentyFourGameMode) {
         self.mode = mode
+        self.calcMode = mode.calcMode
         switch mode {
-        case .single:
+        case .single(_):
             startSingle()
-        case .bluetooth:
+        case .bluetooth(_, _):
             waitingStart = true
             bindBluetooth()
             if bt.isHost {
@@ -89,7 +99,7 @@ final class TwentyFourGameViewModel: ObservableObject {
     // MARK: - 蓝牙绑定
 
     private func bindBluetooth() {
-        guard case .bluetooth = mode else { return }
+        guard case .bluetooth(_, _) = mode else { return }
         bt.onMessage = { [weak self] message in
             self?.handle(message)
         }
@@ -109,11 +119,11 @@ final class TwentyFourGameViewModel: ObservableObject {
     private func handle(_ message: GameMessage) {
         switch message {
         case .tfReady:
-            guard isHost, case .bluetooth(let netMode) = mode else { return }
+            guard isHost, case .bluetooth(let netMode, let calcMode) = mode else { return }
             if let state = netState {
                 bt.send(.tfState(state))
             } else {
-                let state = TwentyFourNetState(mode: netMode, seed: pendingSeed, questionIndex: 0,
+                let state = TwentyFourNetState(mode: netMode, calcMode: calcMode, seed: pendingSeed, questionIndex: 0,
                                                phase: .open, actingPlayer: nil,
                                                hostScore: 0, guestScore: 0,
                                                hostCompleted: 0, guestCompleted: 0, winner: nil)
@@ -163,7 +173,8 @@ final class TwentyFourGameViewModel: ObservableObject {
         tokens = []
         awaitingSync = false
         buzzedLocally = false
-        puzzles = TwentyFourPuzzleFactory.makePuzzles(seed: state.seed)
+        calcMode = state.calcMode
+        puzzles = TwentyFourPuzzleFactory.makePuzzles(seed: state.seed, calcMode: state.calcMode)
         netState = state
         stopTickTimer()
         countdownTimer?.invalidate()
@@ -182,7 +193,8 @@ final class TwentyFourGameViewModel: ObservableObject {
             tokens = []
             awaitingSync = false
             buzzedLocally = false
-            puzzles = TwentyFourPuzzleFactory.makePuzzles(seed: state.seed)
+            calcMode = state.calcMode
+            puzzles = TwentyFourPuzzleFactory.makePuzzles(seed: state.seed, calcMode: state.calcMode)
             netState = state
             stopTickTimer()
             countdownTimer?.invalidate()
@@ -196,8 +208,9 @@ final class TwentyFourGameViewModel: ObservableObject {
     private func updateState(_ newState: TwentyFourNetState, broadcast: Bool) {
         let old = netState
         netState = newState
-        if old?.seed != newState.seed {
-            puzzles = TwentyFourPuzzleFactory.makePuzzles(seed: newState.seed)
+        if old?.seed != newState.seed || old?.calcMode != newState.calcMode {
+            calcMode = newState.calcMode
+            puzzles = TwentyFourPuzzleFactory.makePuzzles(seed: newState.seed, calcMode: newState.calcMode)
         }
         let changedQuestion = old?.questionIndex != newState.questionIndex
         let oldRace = old.map { localRaceIndex($0) } ?? -1
@@ -307,7 +320,7 @@ final class TwentyFourGameViewModel: ObservableObject {
     }
 
     private func handleLocalAnswerTimeout() {
-        guard case .bluetooth(.buzz) = mode,
+        guard case .bluetooth(.buzz, _) = mode,
               let state = netState,
               state.phase == .answering || state.phase == .secondChance,
               state.actingPlayer == localPlayer,
@@ -409,9 +422,9 @@ final class TwentyFourGameViewModel: ObservableObject {
     }
 
     private func hostRematch() {
-        guard isHost, case .bluetooth(let netMode) = mode else { return }
+        guard isHost, case .bluetooth(let netMode, let calcMode) = mode else { return }
         let seed = Int.random(in: 1...1_000_000)
-        let state = TwentyFourNetState(mode: netMode, seed: seed, questionIndex: 0,
+        let state = TwentyFourNetState(mode: netMode, calcMode: calcMode, seed: seed, questionIndex: 0,
                                        phase: .open, actingPlayer: nil,
                                        hostScore: 0, guestScore: 0,
                                        hostCompleted: 0, guestCompleted: 0, winner: nil)
@@ -420,7 +433,8 @@ final class TwentyFourGameViewModel: ObservableObject {
         awaitingSync = false
         buzzedLocally = false
         netState = nil
-        puzzles = TwentyFourPuzzleFactory.makePuzzles(seed: seed)
+        self.calcMode = calcMode
+        puzzles = TwentyFourPuzzleFactory.makePuzzles(seed: seed, calcMode: calcMode)
         stopTickTimer()
         countdownTimer?.invalidate()
         startCountdown()
@@ -430,7 +444,8 @@ final class TwentyFourGameViewModel: ObservableObject {
     // MARK: - 单人模式
 
     private func startSingle() {
-        puzzles = TwentyFourPuzzleFactory.makePuzzles(seed: Int.random(in: 1...1_000_000))
+        puzzles = TwentyFourPuzzleFactory.makePuzzles(seed: Int.random(in: 1...1_000_000),
+                                                      calcMode: calcMode)
         singleIndex = 0
         singleSolved = 0
         singleSkipped = 0
@@ -446,7 +461,7 @@ final class TwentyFourGameViewModel: ObservableObject {
     }
 
     func skipSingle() {
-        guard case .single = mode, !showResult else { return }
+        guard case .single(_) = mode, !showResult else { return }
         singleSkipped += 1
         tokens = []
         if singleIndex + 1 >= puzzles.count {
@@ -458,9 +473,9 @@ final class TwentyFourGameViewModel: ObservableObject {
 
     func rematch() {
         switch mode {
-        case .single:
+        case .single(_):
             startSingle()
-        case .bluetooth:
+        case .bluetooth(_, _):
             if isHost {
                 hostRematch()
             } else {
@@ -475,7 +490,7 @@ final class TwentyFourGameViewModel: ObservableObject {
 
     private func handleCorrectExpression() {
         switch mode {
-        case .single:
+        case .single(_):
             singleSolved += 1
             tokens = []
             if singleIndex + 1 >= puzzles.count {
@@ -484,7 +499,7 @@ final class TwentyFourGameViewModel: ObservableObject {
                 singleIndex += 1
                 showToast("答对了！")
             }
-        case .bluetooth(let netMode):
+        case .bluetooth(let netMode, _):
             switch netMode {
             case .race:
                 tokens = []
@@ -522,9 +537,9 @@ final class TwentyFourGameViewModel: ObservableObject {
 
     private func handleWrongResult() {
         switch mode {
-        case .single:
+        case .single(_):
             showToast("结果不是 24，再想想")
-        case .bluetooth(let netMode):
+        case .bluetooth(let netMode, _):
             if netMode == .race {
                 showToast("结果不是 24，再想想")
             } else {
@@ -537,7 +552,7 @@ final class TwentyFourGameViewModel: ObservableObject {
 
     func submit() {
         guard canInput, let puzzle = currentPuzzle else { return }
-        let result = TwentyFourValidator.check(tokens: tokens, puzzle: puzzle)
+        let result = TwentyFourValidator.check(tokens: tokens, puzzle: puzzle, calcMode: calcMode)
         switch result {
         case .correct:
             handleCorrectExpression()
@@ -545,6 +560,8 @@ final class TwentyFourGameViewModel: ObservableObject {
             handleWrongResult()
         case .notUsingNumbers:
             showToast("四个数字必须各用一次")
+        case .notInteger:
+            showToast("只能用整数计算，除法必须整除")
         case .invalidExpression:
             showToast("算式还没写完整")
         }
@@ -629,10 +646,10 @@ final class TwentyFourGameViewModel: ObservableObject {
     var currentPuzzle: TwentyFourPuzzle? {
         guard !puzzles.isEmpty else { return nil }
         switch mode {
-        case .single:
+        case .single(_):
             guard singleIndex >= 0, singleIndex < puzzles.count else { return nil }
             return puzzles[singleIndex]
-        case .bluetooth:
+        case .bluetooth(_, _):
             guard let state = netState, state.phase != .finished else { return nil }
             let index = state.mode == .race ? localRaceIndex(state) : state.questionIndex
             guard index >= 0, index < puzzles.count else { return nil }
@@ -643,9 +660,9 @@ final class TwentyFourGameViewModel: ObservableObject {
     var canInput: Bool {
         guard !showResult, countdown == 0, !disconnected, !awaitingSync else { return false }
         switch mode {
-        case .single:
+        case .single(_):
             return singleIndex < puzzles.count
-        case .bluetooth(let netMode):
+        case .bluetooth(let netMode, _):
             guard let state = netState else { return false }
             switch netMode {
             case .race:
@@ -660,7 +677,7 @@ final class TwentyFourGameViewModel: ObservableObject {
 
     var canBuzz: Bool {
         guard !disconnected, !awaitingSync, !buzzedLocally, countdown == 0, !showResult else { return false }
-        guard case .bluetooth(.buzz) = mode, let state = netState else { return false }
+        guard case .bluetooth(.buzz, _) = mode, let state = netState else { return false }
         return state.phase == .open && state.questionIndex < puzzles.count
     }
 
@@ -668,9 +685,9 @@ final class TwentyFourGameViewModel: ObservableObject {
     var keypadActive: Bool {
         guard !showResult, countdown == 0, !disconnected else { return false }
         switch mode {
-        case .single:
+        case .single(_):
             return true
-        case .bluetooth(let netMode):
+        case .bluetooth(let netMode, _):
             guard let state = netState else { return false }
             switch netMode {
             case .race:
@@ -687,34 +704,34 @@ final class TwentyFourGameViewModel: ObservableObject {
 
     var rematchTitle: String {
         switch mode {
-        case .single: return "再来一局"
-        case .bluetooth: return isHost ? "再来一局" : "请求再来一局"
+        case .single(_): return "再来一局"
+        case .bluetooth(_, _): return isHost ? "再来一局" : "请求再来一局"
         }
     }
 
     var canRematch: Bool {
         switch mode {
-        case .single: return true
-        case .bluetooth: return isHost || !awaitingSync
+        case .single(_): return true
+        case .bluetooth(_, _): return isHost || !awaitingSync
         }
     }
 
     var buzzPhase: TwentyFourBuzzPhase? {
-        guard case .bluetooth(.buzz) = mode else { return nil }
+        guard case .bluetooth(.buzz, _) = mode else { return nil }
         return netState?.phase
     }
 
     var progressText: String {
         switch mode {
-        case .single:
+        case .single(_):
             let idx = min(singleIndex + 1, max(puzzles.count, 1))
             return "第 \(idx)/\(puzzles.count) 题 · 已答对 \(singleSolved)"
-        case .bluetooth(.race):
+        case .bluetooth(.race, _):
             guard let state = netState else { return "" }
             let mine = isHost ? state.hostCompleted : state.guestCompleted
             let opp = isHost ? state.guestCompleted : state.hostCompleted
             return "你 \(mine)/10 · 对方 \(opp)/10"
-        case .bluetooth(.buzz):
+        case .bluetooth(.buzz, _):
             guard let state = netState else { return "" }
             let mine = isHost ? state.hostScore : state.guestScore
             let opp = isHost ? state.guestScore : state.hostScore
@@ -724,7 +741,7 @@ final class TwentyFourGameViewModel: ObservableObject {
     }
 
     var phaseHint: String? {
-        guard case .bluetooth(.buzz) = mode, let state = netState else { return nil }
+        guard case .bluetooth(.buzz, _) = mode, let state = netState else { return nil }
         switch state.phase {
         case .open:
             return countdown > 0 ? "倒计时结束后开始抢答" : "手快有！点击「抢答」获得作答权"
@@ -747,26 +764,33 @@ final class TwentyFourGameViewModel: ObservableObject {
 
     var revealAnswerText: String? {
         guard let puzzle = currentPuzzle else { return nil }
-        return TwentyFourSolver.solution(for: puzzle.numbers)
+        return TwentyFourSolver.solution(for: puzzle.numbers, calcMode: calcMode)
     }
 
     var expressionText: String {
         tokens.map { $0.display }.joined(separator: " ")
     }
 
+    var isSingle: Bool {
+        if case .single(_) = mode { return true }
+        return false
+    }
+
     var modeTitle: String {
+        let base: String
         switch mode {
-        case .single: return "单人挑战"
-        case .bluetooth(.race): return "蓝牙竞速"
-        case .bluetooth(.buzz): return "蓝牙抢答"
+        case .single(_): base = "单人挑战"
+        case .bluetooth(.race, _): base = "蓝牙竞速"
+        case .bluetooth(.buzz, _): base = "蓝牙抢答"
         }
+        return "\(base) · \(calcMode.displayName)"
     }
 
     var resultTitle: String {
         switch mode {
-        case .single:
+        case .single(_):
             return "挑战完成"
-        case .bluetooth:
+        case .bluetooth(_, _):
             guard let state = netState else { return "对局结束" }
             if let winner = state.winner {
                 return winner == localPlayer ? "你赢了！" : "对方获胜"
@@ -777,9 +801,9 @@ final class TwentyFourGameViewModel: ObservableObject {
 
     var resultSubtitle: String {
         switch mode {
-        case .single:
+        case .single(_):
             return "答对 \(singleSolved)/\(puzzles.count) 题 · 跳过 \(singleSkipped) 题 · 用时 \(formattedTime(elapsed))"
-        case .bluetooth(let netMode):
+        case .bluetooth(let netMode, _):
             guard let state = netState else { return "" }
             switch netMode {
             case .race:
@@ -821,7 +845,7 @@ final class TwentyFourGameViewModel: ObservableObject {
         revealWorkItem = nil
         toastWorkItem?.cancel()
         toastWorkItem = nil
-        if case .bluetooth = mode {
+        if case .bluetooth(_, _) = mode {
             bt.onMessage = nil
             bt.onConnected = nil
             bt.onDisconnected = nil
