@@ -30,11 +30,11 @@ enum ArcheryDifficulty: String, Codable, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .easy: return "一层矮墙，AI 瞄准偏差较大"
-        case .medium: return "两层障碍，AI 会算弹道但仍会打偏"
-        case .hard: return "错位障碍，AI 命中率明显提高"
-        case .master: return "多层窄缺口，AI 很少失手"
-        case .grandmaster: return "复杂障碍，AI 几乎箭无虚发"
+        case .easy: return "一个矮木箱，AI 瞄准偏差较大"
+        case .medium: return "木箱加悬浮小箱，AI 会算弹道但仍会打偏"
+        case .hard: return "木箱、吊箱与悬浮箱交错，AI 命中率明显提高"
+        case .master: return "多层障碍挡路，AI 很少失手"
+        case .grandmaster: return "复杂障碍组合，AI 几乎箭无虚发"
         }
     }
 
@@ -48,33 +48,46 @@ enum ArcheryDifficulty: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// 地面木箱高度范围
     var groundHeightRange: ClosedRange<Double> {
         switch self {
-        case .easy: return 0.22...0.42
-        case .medium: return 0.28...0.58
-        case .hard: return 0.34...0.72
-        case .master: return 0.38...0.82
-        case .grandmaster: return 0.42...0.88
+        case .easy: return 0.14...0.26
+        case .medium: return 0.18...0.32
+        case .hard: return 0.20...0.36
+        case .master: return 0.22...0.40
+        case .grandmaster: return 0.24...0.44
         }
     }
 
     var obstacleWidthRange: ClosedRange<Double> {
         switch self {
-        case .easy: return 0.065...0.085
-        case .medium: return 0.060...0.080
-        case .hard: return 0.055...0.075
-        case .master: return 0.050...0.070
-        case .grandmaster: return 0.045...0.062
+        case .easy: return 0.065...0.090
+        case .medium: return 0.060...0.085
+        case .hard: return 0.055...0.080
+        case .master: return 0.050...0.075
+        case .grandmaster: return 0.045...0.070
         }
     }
 
+    /// 顶部吊箱出现概率
     var hangingChance: Double {
         switch self {
         case .easy: return 0.0
-        case .medium: return 0.22
-        case .hard: return 0.32
-        case .master: return 0.40
-        case .grandmaster: return 0.48
+        case .medium: return 0.20
+        case .hard: return 0.25
+        case .master: return 0.30
+        case .grandmaster: return 0.35
+        }
+    }
+
+    /// 半空悬浮小箱出现概率
+    var floatingChance: Double {
+        switch self {
+        case .easy: return 0.0
+        case .medium: return 0.35
+        case .hard: return 0.40
+        case .master: return 0.45
+        case .grandmaster: return 0.50
         }
     }
 
@@ -82,20 +95,20 @@ enum ArcheryDifficulty: String, Codable, CaseIterable, Identifiable {
     var aimNoiseDegrees: Double {
         switch self {
         case .easy: return 7.0
-        case .medium: return 3.2
-        case .hard: return 2.4
-        case .master: return 0.9
-        case .grandmaster: return 0.15
+        case .medium: return 5.0
+        case .hard: return 4.0
+        case .master: return 1.8
+        case .grandmaster: return 0.3
         }
     }
 
     /// AI 故意打偏的概率（简单档明显更低）
     var aiMissChance: Double {
         switch self {
-        case .easy: return 0.50
-        case .medium: return 0.24
-        case .hard: return 0.04
-        case .master: return 0.0
+        case .easy: return 0.53
+        case .medium: return 0.36
+        case .hard: return 0.18
+        case .master: return 0.08
         case .grandmaster: return 0.0
         }
     }
@@ -136,14 +149,21 @@ struct ArcheryPoint: Codable, Equatable {
     var y: Double
 }
 
-/// 场地障碍物：ground 贴地，hanging 悬空
+/// 障碍类型：地面木箱、顶部吊箱、半空悬浮小箱
+enum ArcheryObstacleKind: String, Codable, Equatable {
+    case ground
+    case hanging
+    case floating
+}
+
+/// 场地障碍物
 struct ArcheryObstacle: Codable, Equatable, Identifiable {
     let id: Int
     let x: Double
     let y: Double
     let width: Double
     let height: Double
-    let isHanging: Bool
+    let kind: ArcheryObstacleKind
 
     var rect: ArcheryRect {
         ArcheryRect(x: x, y: y, width: width, height: height)

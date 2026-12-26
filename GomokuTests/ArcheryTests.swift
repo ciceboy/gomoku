@@ -29,7 +29,7 @@ final class ArcheryTests: XCTestCase {
     }
 
     func testObstacleBlocksArrow() {
-        let wall = ArcheryObstacle(id: 0, x: 0.45, y: 0.55, width: 0.10, height: 0.70, isHanging: false)
+        let wall = ArcheryObstacle(id: 0, x: 0.45, y: 0.55, width: 0.10, height: 0.70, kind: .ground)
         let lowShot = ArcheryShot(vx: 2.0, vy: 0)
         if case .hitObstacle = ArcheryEngine.simulate(shot: lowShot, shooter: .host, obstacles: [wall]).outcome {
             // 撞墙
@@ -58,11 +58,11 @@ final class ArcheryTests: XCTestCase {
     }
 
     func testArcherBodyIsSmallAndGrounded() {
-        // 人物已缩小，脚底贴地，飞出点位于身体高度范围内
+        // 火柴人体型很小，脚底贴地，飞出点位于身体高度范围内
         for side in [ArcherySide.host, .guest] {
             let b = ArcheryArena.bodyRect(of: side)
-            XCTAssertLessThanOrEqual(b.width, 0.08, "人物宽度应缩小")
-            XCTAssertLessThanOrEqual(b.height, 0.32, "人物高度应缩小")
+            XCTAssertLessThanOrEqual(b.width, 0.065, "人物宽度应缩小")
+            XCTAssertLessThanOrEqual(b.height, 0.26, "人物高度应缩小")
             XCTAssertEqual(b.maxY, ArcheryArena.groundY, accuracy: 0.001, "脚底应贴地")
             XCTAssertGreaterThanOrEqual(b.x, 0)
             XCTAssertLessThanOrEqual(b.maxX, ArcheryArena.width)
@@ -70,6 +70,40 @@ final class ArcheryTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(spawn.y, b.y)
             XCTAssertLessThanOrEqual(spawn.y, b.maxY)
         }
+    }
+
+    func testObstacleKindsVaryAndRespectRules() {
+        // 简单档只有一个地面木箱
+        for seed in 1...20 {
+            let obs = ArcheryObstacleFactory.generate(seed: seed * 17, round: 1, difficulty: .easy)
+            XCTAssertEqual(obs.count, 1)
+            XCTAssertEqual(obs.first?.kind, ArcheryObstacleKind.ground)
+        }
+
+        // 中高难度应出现悬浮小箱与吊箱，且各类障碍位置合法
+        var sawFloating = false
+        var sawHanging = false
+        for seed in 1...30 {
+            let obs = ArcheryObstacleFactory.generate(seed: seed * 31, round: 1, difficulty: .grandmaster)
+            for o in obs {
+                switch o.kind {
+                case .ground:
+                    XCTAssertEqual(o.rect.maxY, ArcheryArena.groundY, accuracy: 0.001, "地面木箱应贴地")
+                case .hanging:
+                    sawHanging = true
+                    XCTAssertLessThan(o.rect.maxY, 0.6, "吊箱应悬在顶部区域")
+                case .floating:
+                    sawFloating = true
+                    XCTAssertGreaterThan(o.rect.minY, 0.3, "悬浮箱应在半空")
+                    XCTAssertLessThan(o.rect.maxY, ArcheryArena.groundY - 0.3, "悬浮箱不落地")
+                    XCTAssertLessThanOrEqual(o.rect.height, 0.095, "悬浮箱应是小箱子")
+                }
+                XCTAssertGreaterThanOrEqual(o.rect.x, 0.19)
+                XCTAssertLessThanOrEqual(o.rect.x + o.rect.width, ArcheryArena.width)
+            }
+        }
+        XCTAssertTrue(sawFloating, "高难度应出现半空悬浮小箱")
+        XCTAssertTrue(sawHanging, "高难度应出现顶部吊箱")
     }
 
     func testObstacleGenerationDeterministicAndPlayable() {
@@ -177,12 +211,13 @@ final class ArcheryTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(all[i].groundHeightRange.upperBound,
                                         all[i - 1].groundHeightRange.upperBound)
             XCTAssertGreaterThanOrEqual(all[i].hangingChance, all[i - 1].hangingChance)
+            XCTAssertGreaterThanOrEqual(all[i].floatingChance, all[i - 1].floatingChance)
             XCTAssertGreaterThanOrEqual(all[i].obstacleCount.upperBound, all[i - 1].obstacleCount.upperBound)
         }
     }
 
     func testArcheryMessageCodec() {
-        let obstacle = ArcheryObstacle(id: 0, x: 0.4, y: 0.8, width: 0.06, height: 0.5, isHanging: false)
+        let obstacle = ArcheryObstacle(id: 0, x: 0.4, y: 0.8, width: 0.06, height: 0.5, kind: .ground)
         let state = ArcheryMatchState(seed: 77, roundIndex: 4, phase: .aiming, turn: .guest,
                                       hostHP: 2, guestHP: 3, hostRoundsWon: 2, guestRoundsWon: 1,
                                       obstacles: [obstacle], winner: nil)
