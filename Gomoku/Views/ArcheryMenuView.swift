@@ -3,12 +3,17 @@ import SwiftUI
 /// 弓箭对决主菜单：单机五档 / 蓝牙 10 局对战
 struct ArcheryMenuView: View {
     @State private var difficulty: ArcheryDifficulty = .easy
-    private enum Stage {
+    private enum Stage: Identifiable {
         case lobby
         case game(ArcheryGameMode)
+        var id: String {
+            switch self {
+            case .lobby: return "lobby"
+            case .game(let mode): return "game-\(String(describing: mode))"
+            }
+        }
     }
-    @State private var stage: Stage = .lobby
-    @State private var showStage = false
+    @State private var stage: Stage?
     let onBack: () -> Void
 
     private let bt = BluetoothService.shared
@@ -75,7 +80,6 @@ struct ArcheryMenuView: View {
 
                         Button {
                             stage = .game(.single(difficulty))
-                            showStage = true
                         } label: {
                             Label("开始单机对战", systemImage: "play.fill")
                                 .frame(maxWidth: .infinity)
@@ -98,7 +102,6 @@ struct ArcheryMenuView: View {
                         Button {
                             bt.setGameKind(.archery)
                             stage = .lobby
-                            showStage = true
                         } label: {
                             Label("创建 / 加入房间", systemImage: "antenna.radiowaves.left.and.right")
                                 .frame(maxWidth: .infinity)
@@ -119,17 +122,17 @@ struct ArcheryMenuView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $showStage) {
-            switch stage {
+        .fullScreenCover(item: $stage) { presentedStage in
+            switch presentedStage {
             case .lobby:
                 BluetoothLobbyView(service: bt, onConnected: {
                     stage = .game(.bluetooth)
                 }, onBack: {
-                    showStage = false
+                    stage = nil
                 })
             case .game(let mode):
                 ArcheryGameView(mode: mode, onBackToMenu: {
-                    showStage = false
+                    stage = nil
                 })
             }
         }

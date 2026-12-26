@@ -4,12 +4,17 @@ import SwiftUI
 struct XiangqiMenuView: View {
     @State private var difficulty: AIDifficulty = .medium
     @State private var humanSide: XiangqiSide = .red
-    private enum Stage {
+    private enum Stage: Identifiable {
         case lobby
         case game(XiangqiGameMode)
+        var id: String {
+            switch self {
+            case .lobby: return "lobby"
+            case .game(let mode): return "game-\(String(describing: mode))"
+            }
+        }
     }
-    @State private var stage: Stage = .lobby
-    @State private var showStage = false
+    @State private var stage: Stage?
     let onBack: () -> Void
 
     private let bt = BluetoothService.shared
@@ -76,7 +81,6 @@ struct XiangqiMenuView: View {
 
                         Button {
                             stage = .game(.singlePlayer(difficulty: difficulty, humanSide: humanSide))
-                            showStage = true
                         } label: {
                             Label("开始单机对战", systemImage: "play.fill")
                                 .frame(maxWidth: .infinity)
@@ -97,7 +101,6 @@ struct XiangqiMenuView: View {
                         Button {
                             bt.setGameKind(.xiangqi)
                             stage = .lobby
-                            showStage = true
                         } label: {
                             Label("创建 / 加入房间", systemImage: "antenna.radiowaves.left.and.right")
                                 .frame(maxWidth: .infinity)
@@ -116,17 +119,17 @@ struct XiangqiMenuView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $showStage) {
-            switch stage {
+        .fullScreenCover(item: $stage) { presentedStage in
+            switch presentedStage {
             case .lobby:
                 BluetoothLobbyView(service: bt, onConnected: {
                     stage = .game(.bluetooth)
                 }, onBack: {
-                    showStage = false
+                    stage = nil
                 })
             case .game(let mode):
                 XiangqiGameView(mode: mode, onBackToMenu: {
-                    showStage = false
+                    stage = nil
                 })
             }
         }

@@ -4,12 +4,17 @@ import SwiftUI
 struct TwentyFourMenuView: View {
     @State private var btMode: TwentyFourNetMode = .race
     @State private var calcMode: TwentyFourCalcMode = .integer
-    private enum Stage {
+    private enum Stage: Identifiable {
         case lobby
         case game(TwentyFourGameMode)
+        var id: String {
+            switch self {
+            case .lobby: return "lobby"
+            case .game(let mode): return "game-\(String(describing: mode))"
+            }
+        }
     }
-    @State private var stage: Stage = .lobby
-    @State private var showStage = false
+    @State private var stage: Stage?
     let onBack: () -> Void
 
     private let bt = BluetoothService.shared
@@ -81,7 +86,6 @@ struct TwentyFourMenuView: View {
                             .foregroundStyle(.secondary)
                         Button {
                             stage = .game(.single(calcMode))
-                            showStage = true
                         } label: {
                             Label("开始单人挑战", systemImage: "play.fill")
                                 .frame(maxWidth: .infinity)
@@ -117,7 +121,6 @@ struct TwentyFourMenuView: View {
                         Button {
                             bt.setGameKind(.twentyFour)
                             stage = .lobby
-                            showStage = true
                         } label: {
                             Label("创建 / 加入房间", systemImage: "antenna.radiowaves.left.and.right")
                                 .frame(maxWidth: .infinity)
@@ -138,17 +141,17 @@ struct TwentyFourMenuView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $showStage) {
-            switch stage {
+        .fullScreenCover(item: $stage) { presentedStage in
+            switch presentedStage {
             case .lobby:
                 BluetoothLobbyView(service: bt, onConnected: {
                     stage = .game(.bluetooth(btMode, calcMode))
                 }, onBack: {
-                    showStage = false
+                    stage = nil
                 })
             case .game(let mode):
                 TwentyFourGameView(mode: mode, onBackToMenu: {
-                    showStage = false
+                    stage = nil
                 })
             }
         }

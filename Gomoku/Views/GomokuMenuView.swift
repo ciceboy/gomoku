@@ -5,12 +5,17 @@ struct GomokuMenuView: View {
     @State private var difficulty: AIDifficulty = .medium
     @State private var humanStone: Stone = .black
     /// 大厅与对局共用一个 fullScreenCover 内的 stage，避免「关大厅」和「开对局」同帧竞争
-    private enum Stage {
+    private enum Stage: Identifiable {
         case lobby
         case game(GameMode)
+        var id: String {
+            switch self {
+            case .lobby: return "lobby"
+            case .game(let mode): return "game-\(String(describing: mode))"
+            }
+        }
     }
-    @State private var stage: Stage = .lobby
-    @State private var showStage = false
+    @State private var stage: Stage?
     let onBack: () -> Void
 
     private let bt = BluetoothService.shared
@@ -77,7 +82,6 @@ struct GomokuMenuView: View {
 
                         Button {
                             stage = .game(.singlePlayer(difficulty: difficulty, humanStone: humanStone))
-                            showStage = true
                         } label: {
                             Label("开始单机对战", systemImage: "play.fill")
                                 .frame(maxWidth: .infinity)
@@ -97,7 +101,6 @@ struct GomokuMenuView: View {
                         Button {
                             bt.setGameKind(.gomoku)
                             stage = .lobby
-                            showStage = true
                         } label: {
                             Label("创建 / 加入房间", systemImage: "antenna.radiowaves.left.and.right")
                                 .frame(maxWidth: .infinity)
@@ -116,18 +119,18 @@ struct GomokuMenuView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $showStage) {
-            switch stage {
+        .fullScreenCover(item: $stage) { presentedStage in
+            switch presentedStage {
             case .lobby:
                 BluetoothLobbyView(service: bt, onConnected: {
                     // 同一个 cover 内切到对局页，不再同时关闭大厅 + 打开对局
                     stage = .game(.bluetooth)
                 }, onBack: {
-                    showStage = false
+                    stage = nil
                 })
             case .game(let mode):
                 GameView(mode: mode, onBackToMenu: {
-                    showStage = false
+                    stage = nil
                 })
             }
         }
