@@ -50,6 +50,28 @@ final class ArcheryTests: XCTestCase {
         XCTAssertNil(ArcheryEngine.makeShot(dragX: 0.001, dragY: 0.001), "拖动过短不发射")
     }
 
+    func testDragPowerMapping() {
+        // 拖动长度映射到 0~1 的力度，满力截断
+        XCTAssertEqual(ArcheryEngine.dragPower(dragX: 0, dragY: 0), 0, accuracy: 0.0001)
+        XCTAssertEqual(ArcheryEngine.dragPower(dragX: -0.275, dragY: 0), 0.5, accuracy: 0.001)
+        XCTAssertEqual(ArcheryEngine.dragPower(dragX: 0.8, dragY: 0.8), 1.0, accuracy: 0.0001)
+    }
+
+    func testArcherBodyIsSmallAndGrounded() {
+        // 人物已缩小，脚底贴地，飞出点位于身体高度范围内
+        for side in [ArcherySide.host, .guest] {
+            let b = ArcheryArena.bodyRect(of: side)
+            XCTAssertLessThanOrEqual(b.width, 0.08, "人物宽度应缩小")
+            XCTAssertLessThanOrEqual(b.height, 0.32, "人物高度应缩小")
+            XCTAssertEqual(b.maxY, ArcheryArena.groundY, accuracy: 0.001, "脚底应贴地")
+            XCTAssertGreaterThanOrEqual(b.x, 0)
+            XCTAssertLessThanOrEqual(b.maxX, ArcheryArena.width)
+            let spawn = ArcheryArena.spawnPoint(of: side)
+            XCTAssertGreaterThanOrEqual(spawn.y, b.y)
+            XCTAssertLessThanOrEqual(spawn.y, b.maxY)
+        }
+    }
+
     func testObstacleGenerationDeterministicAndPlayable() {
         for difficulty in ArcheryDifficulty.allCases {
             let a = ArcheryObstacleFactory.generate(seed: 20261226, round: 1, difficulty: difficulty)
@@ -143,6 +165,20 @@ final class ArcheryTests: XCTestCase {
         XCTAssertEqual(s.winner, .host)
         XCTAssertEqual(s.hostRoundsWon, 6)
         XCTAssertEqual(s.guestRoundsWon, 5)
+    }
+
+    func testDifficultyAIGraduallyHarder() {
+        // 简单 → 无敌：瞄准噪声逐步减小、故意打偏概率不增、障碍逐步变高变复杂
+        let all = ArcheryDifficulty.allCases
+        XCTAssertEqual(all.map { $0.displayName }, ["简单", "中等", "困难", "大师", "无敌"])
+        for i in 1..<all.count {
+            XCTAssertLessThan(all[i].aimNoiseDegrees, all[i - 1].aimNoiseDegrees)
+            XCTAssertLessThanOrEqual(all[i].aiMissChance, all[i - 1].aiMissChance)
+            XCTAssertGreaterThanOrEqual(all[i].groundHeightRange.upperBound,
+                                        all[i - 1].groundHeightRange.upperBound)
+            XCTAssertGreaterThanOrEqual(all[i].hangingChance, all[i - 1].hangingChance)
+            XCTAssertGreaterThanOrEqual(all[i].obstacleCount.upperBound, all[i - 1].obstacleCount.upperBound)
+        }
     }
 
     func testArcheryMessageCodec() {

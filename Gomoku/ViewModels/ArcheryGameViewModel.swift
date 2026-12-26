@@ -13,7 +13,9 @@ final class ArcheryGameViewModel: ObservableObject {
     @Published var arrowAngle: Double = 0
     @Published var hitMarker: ArcheryPoint?
     @Published var hitSide: ArcherySide?
-    @Published var previewPoints: [ArcheryPoint] = []
+    /// 正在拉弓时的瞄准角度（弧度，屏幕坐标）与力度（0~1），仅用于在射手身上绘制弓与箭
+    @Published var aimAngle: Double?
+    @Published var aimPower: Double = 0
     @Published var toast: String?
     @Published var showResult = false
     @Published var awaitingSync = false
@@ -217,7 +219,8 @@ final class ArcheryGameViewModel: ObservableObject {
         resetFlight()
         hitMarker = nil
         hitSide = nil
-        previewPoints = []
+        aimAngle = nil
+        aimPower = 0
         pendingShot = nil
         aiToken = UUID()
     }
@@ -243,22 +246,27 @@ final class ArcheryGameViewModel: ObservableObject {
     func updateAim(dragX: Double, dragY: Double) {
         guard canShoot else {
             pendingShot = nil
-            previewPoints = []
+            aimAngle = nil
+            aimPower = 0
             return
         }
-        guard let shot = ArcheryEngine.makeShot(dragX: dragX, dragY: dragY) else {
+        let length = hypot(dragX, dragY)
+        guard length > 0.004 else {
             pendingShot = nil
-            previewPoints = []
+            aimAngle = nil
+            aimPower = 0
             return
         }
-        pendingShot = shot
-        let obstacles = state?.obstacles ?? []
-        previewPoints = ArcheryEngine.simulate(shot: shot, shooter: mySide, obstacles: obstacles).path
+        // 方向 = 拖动的反方向；力度 = 拖动长度（未达到发射阈值时也先显示弓和箭）
+        aimAngle = atan2(-dragY, -dragX)
+        aimPower = ArcheryEngine.dragPower(dragX: dragX, dragY: dragY)
+        pendingShot = ArcheryEngine.makeShot(dragX: dragX, dragY: dragY)
     }
 
     func cancelAim() {
         pendingShot = nil
-        previewPoints = []
+        aimAngle = nil
+        aimPower = 0
     }
 
     func fireAim(dragX: Double, dragY: Double) {
@@ -269,7 +277,8 @@ final class ArcheryGameViewModel: ObservableObject {
             return
         }
         pendingShot = nil
-        previewPoints = []
+        aimAngle = nil
+        aimPower = 0
         fireShot(shot, shooter: mySide)
     }
 
@@ -277,7 +286,8 @@ final class ArcheryGameViewModel: ObservableObject {
         guard let s = state, s.phase == .aiming, s.turn == shooter, !isFlying else { return }
         hitMarker = nil
         hitSide = nil
-        previewPoints = []
+        aimAngle = nil
+        aimPower = 0
         pendingShot = nil
         isFlying = true
 

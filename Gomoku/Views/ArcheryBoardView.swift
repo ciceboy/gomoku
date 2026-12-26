@@ -8,7 +8,9 @@ struct ArcheryBoardView: View {
     let arrowAngle: Double
     let hitMarker: ArcheryPoint?
     let hitSide: ArcherySide?
-    let previewPoints: [ArcheryPoint]
+    /// 拉弓瞄准角度（弧度）与力度（0~1）；nil 表示当前没有在拉弓
+    let aimAngle: Double?
+    let aimPower: Double
     let canShoot: Bool
     let onAim: (Double, Double) -> Void
     let onFire: (Double, Double) -> Void
@@ -80,7 +82,6 @@ struct ArcheryBoardView: View {
         drawObstacles(context: &context, size: size)
         drawArcher(context: &context, size: size, side: .host)
         drawArcher(context: &context, size: size, side: .guest)
-        drawPreview(context: &context, size: size)
         drawArrow(context: &context, size: size)
         drawHitMarker(context: &context, size: size)
     }
@@ -165,34 +166,6 @@ struct ArcheryBoardView: View {
                                 width: w * 1.1, height: h * 0.10)
         context.fill(Path(ellipseIn: shadowRect), with: .color(Color.black.opacity(0.18)))
 
-        // 弓
-        let facingRight = side == .host
-        let bowX = facingRight ? cx + w * 0.46 : cx - w * 0.46
-        let bowCenter = CGPoint(x: bowX, y: top + h * 0.42)
-        let bowRadius = h * 0.22
-        var bow = Path()
-        if facingRight {
-            bow.addArc(center: bowCenter, radius: bowRadius,
-                       startAngle: .degrees(-65), endAngle: .degrees(65), clockwise: false)
-        } else {
-            bow.addArc(center: bowCenter, radius: bowRadius,
-                       startAngle: .degrees(115), endAngle: .degrees(245), clockwise: false)
-        }
-        context.stroke(bow, with: .color(Color(red: 0.34, green: 0.20, blue: 0.10)),
-                       style: StrokeStyle(lineWidth: max(2, w * 0.055), lineCap: .round))
-
-        // 弓弦
-        let angleTop = facingRight ? -65.0 : 245.0
-        let angleBottom = facingRight ? 65.0 : 115.0
-        let topPoint = CGPoint(x: bowCenter.x + bowRadius * CGFloat(cos(angleTop * .pi / 180)),
-                               y: bowCenter.y + bowRadius * CGFloat(sin(angleTop * .pi / 180)))
-        let bottomPoint = CGPoint(x: bowCenter.x + bowRadius * CGFloat(cos(angleBottom * .pi / 180)),
-                                  y: bowCenter.y + bowRadius * CGFloat(sin(angleBottom * .pi / 180)))
-        var string = Path()
-        string.move(to: topPoint)
-        string.addLine(to: bottomPoint)
-        context.stroke(string, with: .color(Color.black.opacity(0.45)), lineWidth: 1)
-
         // 腿
         var legs = Path()
         legs.move(to: CGPoint(x: cx - w * 0.14, y: bottom - h * 0.38))
@@ -224,6 +197,9 @@ struct ArcheryBoardView: View {
         context.stroke(helmet, with: .color(coatDark),
                        style: StrokeStyle(lineWidth: max(2, w * 0.07), lineCap: .round))
 
+        // 弓与搭在弦上的箭（拉弓时随方向、力度变化）
+        drawBowAndArrow(context: &context, side: side, body: body)
+
         // 命中闪烁
         if hitSide == side {
             let flashRect = body.insetBy(dx: -w * 0.15, dy: -h * 0.04)
@@ -233,21 +209,92 @@ struct ArcheryBoardView: View {
         }
     }
 
-    private func drawPreview(context: inout GraphicsContext, size: CGSize) {
-        guard previewPoints.count > 1 else { return }
-        let dotRadius = max(1.6, size.width * 0.006)
-        for (i, p) in previewPoints.enumerated() where i % 4 == 0 {
-            let pt = convert(p, size)
-            let r = CGRect(x: pt.x - dotRadius, y: pt.y - dotRadius,
-                           width: dotRadius * 2, height: dotRadius * 2)
-            context.fill(Path(ellipseIn: r), with: .color(Color.white.opacity(0.88)))
+    /// 绘制射手手中的弓、弓弦与（拉弓时）搭在弦上的箭
+    private func drawBowAndArrow(context: inout GraphicsContext, side: ArcherySide, body: CGRect) {
+        let w = body.width
+        let h = body.height
+        let facing: CGFloat = side == .host ? 1 : -1
+        let grip = CGPoint(x: body.midX + facing * w * 0.85, y: body.minY + h * 0.42)
+
+        let aiming = side == mySide && aimAngle != nil
+        let angle: Double = aiming ? (aimAngle ?? 0.0) : (side == .host ? 0.0 : Double.pi)
+        let power: CGFloat = aiming ? CGFloat(min(max(aimPower, 0), 1)) : 0
+        let radius = h * 0.28
+        let halfSpan = 62.0 * Double.pi / 180.0
+        let ux = CGFloat(cos(angle))
+        let uy = CGFloat(sin(angle))
+
+        // 弓身弧线：朝射击方向鼓起
+        let segments = 18
+        var bow = Path()
+        for i in 0...segments {
+            let a = angle - halfSpan + (2 * halfSpan) * Double(i) / Double(segments)
+            let pt = CGPoint(x: grip.x + radius * CGFloat(cos(a)),
+                             y: grip.y + radius * CGFloat(sin(a)))
+            if i == 0 { bow.move(to: pt) } else { bow.addLine(to: pt) }
         }
+        context.stroke(bow, with: .color(Color(red: 0.34, green: 0.20, blue: 0.10)),
+                       style: StrokeStyle(lineWidth: max(2.2, w * 0.16), lineCap: .round, lineJoin: .round))
+
+        // 弓梢
+        let endA = angle - halfSpan
+        let endB = angle + halfSpan
+        let tipA = CGPoint(x: grip.x + radius * CGFloat(cos(endA)), y: grip.y + radius * CGFloat(sin(endA)))
+        let tipB = CGPoint(x: grip.x + radius * CGFloat(cos(endB)), y: grip.y + radius * CGFloat(sin(endB)))
+
+        // 弓弦：弦中点随力度向反方向拉回
+        let restDist = radius * CGFloat(cos(halfSpan))
+        let nockDist = restDist - power * radius * 0.62
+        let nock = CGPoint(x: grip.x + nockDist * ux, y: grip.y + nockDist * uy)
+        var string = Path()
+        string.move(to: tipA)
+        string.addLine(to: nock)
+        string.addLine(to: tipB)
+        context.stroke(string, with: .color(Color.black.opacity(aiming ? 0.55 : 0.40)),
+                       style: StrokeStyle(lineWidth: max(1.2, w * 0.06), lineCap: .round, lineJoin: .round))
+
+        guard aiming else { return }
+
+        // 搭在弦上的箭
+        let arrowLen = h * 0.82
+        let tip = CGPoint(x: nock.x + arrowLen * ux, y: nock.y + arrowLen * uy)
+        var shaft = Path()
+        shaft.move(to: nock)
+        shaft.addLine(to: tip)
+        context.stroke(shaft, with: .color(Color(red: 0.30, green: 0.18, blue: 0.08)),
+                       style: StrokeStyle(lineWidth: max(1.8, w * 0.11), lineCap: .round))
+
+        // 箭头
+        let headLen = arrowLen * 0.22
+        let spread = 0.46
+        let back = angle + Double.pi
+        var head = Path()
+        head.move(to: CGPoint(x: tip.x + headLen * CGFloat(cos(back - spread)),
+                              y: tip.y + headLen * CGFloat(sin(back - spread))))
+        head.addLine(to: tip)
+        head.addLine(to: CGPoint(x: tip.x + headLen * CGFloat(cos(back + spread)),
+                                 y: tip.y + headLen * CGFloat(sin(back + spread))))
+        context.stroke(head, with: .color(Color(red: 0.24, green: 0.23, blue: 0.23)),
+                       style: StrokeStyle(lineWidth: max(1.8, w * 0.11), lineCap: .round, lineJoin: .round))
+
+        // 尾羽（力度越大越张开一点）
+        let fletchBase = CGPoint(x: nock.x + arrowLen * 0.17 * ux, y: nock.y + arrowLen * 0.17 * uy)
+        let fw = max(2.6, w * 0.22) * (0.85 + 0.30 * power)
+        var fletch = Path()
+        fletch.move(to: fletchBase)
+        fletch.addLine(to: CGPoint(x: fletchBase.x - uy * fw - ux * fw * 0.95,
+                                   y: fletchBase.y + ux * fw - uy * fw * 0.95))
+        fletch.move(to: fletchBase)
+        fletch.addLine(to: CGPoint(x: fletchBase.x + uy * fw - ux * fw * 0.95,
+                                   y: fletchBase.y - ux * fw - uy * fw * 0.95))
+        context.stroke(fletch, with: .color(Color(red: 0.80, green: 0.35, blue: 0.18)),
+                       style: StrokeStyle(lineWidth: max(1.8, w * 0.10), lineCap: .round))
     }
 
     private func drawArrow(context: inout GraphicsContext, size: CGSize) {
         guard let p = arrowPosition else { return }
         let pt = convert(p, size)
-        let len = size.width * 0.075
+        let len = size.width * 0.095
         let ux = CGFloat(cos(arrowAngle))
         let uy = CGFloat(sin(arrowAngle))
         let tail = CGPoint(x: pt.x - ux * len, y: pt.y - uy * len)
@@ -256,7 +303,7 @@ struct ArcheryBoardView: View {
         shaft.move(to: tail)
         shaft.addLine(to: pt)
         context.stroke(shaft, with: .color(Color(red: 0.27, green: 0.16, blue: 0.07)),
-                       style: StrokeStyle(lineWidth: max(2, size.width * 0.008), lineCap: .round))
+                       style: StrokeStyle(lineWidth: max(2.4, size.width * 0.010), lineCap: .round))
 
         // 箭头
         let headLen = len * 0.32
@@ -270,7 +317,7 @@ struct ArcheryBoardView: View {
         head.addLine(to: pt)
         head.addLine(to: right)
         context.stroke(head, with: .color(Color(red: 0.27, green: 0.16, blue: 0.07)),
-                       style: StrokeStyle(lineWidth: max(2, size.width * 0.008), lineCap: .round))
+                       style: StrokeStyle(lineWidth: max(2.4, size.width * 0.010), lineCap: .round))
 
         // 尾羽
         let fletchBase = CGPoint(x: tail.x + ux * len * 0.12, y: tail.y + uy * len * 0.12)

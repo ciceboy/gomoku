@@ -78,24 +78,24 @@ enum ArcheryDifficulty: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// AI 瞄准角度的随机偏差（度）
+    /// AI 瞄准角度的随机偏差（度）。人物缩小后命中角容差变小，噪声同步收窄
     var aimNoiseDegrees: Double {
         switch self {
-        case .easy: return 12.0
-        case .medium: return 7.5
-        case .hard: return 4.0
-        case .master: return 2.0
-        case .grandmaster: return 0.7
+        case .easy: return 7.0
+        case .medium: return 3.2
+        case .hard: return 2.4
+        case .master: return 0.9
+        case .grandmaster: return 0.15
         }
     }
 
     /// AI 故意打偏的概率（简单档明显更低）
     var aiMissChance: Double {
         switch self {
-        case .easy: return 0.45
-        case .medium: return 0.23
-        case .hard: return 0.10
-        case .master: return 0.03
+        case .easy: return 0.50
+        case .medium: return 0.24
+        case .hard: return 0.04
+        case .master: return 0.0
         case .grandmaster: return 0.0
         }
     }

@@ -7,13 +7,13 @@ enum ArcheryArena {
     static let groundY: Double = 1.30
     static let gravity: Double = 3.2
 
-    /// 左侧（主机/玩家）站位与受击框
-    static let leftBody = ArcheryRect(x: 0.060, y: 0.88, width: 0.095, height: 0.42)
+    /// 左侧（主机/玩家）站位与受击框（体型已缩小，脚底贴地）
+    static let leftBody = ArcheryRect(x: 0.060, y: 1.00, width: 0.070, height: 0.30)
     /// 右侧（客机/AI）站位与受击框
-    static let rightBody = ArcheryRect(x: 0.845, y: 0.88, width: 0.095, height: 0.42)
+    static let rightBody = ArcheryRect(x: 0.870, y: 1.00, width: 0.070, height: 0.30)
 
-    static let leftSpawn = ArcheryPoint(x: 0.168, y: 1.04)
-    static let rightSpawn = ArcheryPoint(x: 0.832, y: 1.04)
+    static let leftSpawn = ArcheryPoint(x: 0.168, y: 1.10)
+    static let rightSpawn = ArcheryPoint(x: 0.832, y: 1.10)
 
     static func bodyRect(of side: ArcherySide) -> ArcheryRect {
         side == .host ? leftBody : rightBody
@@ -30,12 +30,19 @@ enum ArcheryEngine {
     static let sampleEvery = 4
     static let maxFlightTime: Double = 3.6
 
+    /// 最大拉弓距离（场地逻辑单位），对应满力
+    static let maxPull: Double = 0.55
+
+    /// 拖动长度对应的力度（0~1）
+    static func dragPower(dragX: Double, dragY: Double) -> Double {
+        min(hypot(dragX, dragY) / maxPull, 1.0)
+    }
+
     /// 根据拖动向量（场地逻辑坐标里按住后的位移）生成发射速度：方向与拖动相反，拉得越远越快
     static func makeShot(dragX: Double, dragY: Double) -> ArcheryShot? {
         let length = hypot(dragX, dragY)
         guard length > 0.035 else { return nil }
-        let maxPull = 0.55
-        let power = min(length / maxPull, 1.0)
+        let power = dragPower(dragX: dragX, dragY: dragY)
         let speed = 1.30 + power * 1.70   // 1.30 ~ 3.00
         let dirX = -dragX / length
         let dirY = -dragY / length
