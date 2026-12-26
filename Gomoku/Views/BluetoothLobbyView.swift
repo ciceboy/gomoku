@@ -158,13 +158,27 @@ struct BluetoothLobbyView: View {
         }
         .padding()
         .sheet(isPresented: $showBrowser) {
-            PeerBrowserRepresentable(service: service) {
-                service.cancelConnectionAttempt()
-                showBrowser = false
+            ZStack(alignment: .top) {
+                PeerBrowserRepresentable(service: service) {
+                    service.cancelConnectionAttempt()
+                    showBrowser = false
+                }
+                if service.isConnecting {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("正在连接，请稍候…")
+                            .font(.footnote)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.top, 56)
+                }
             }
         }
         .onReceive(service.$isConnected.dropFirst()) { value in
             connected = value
+            if value { showBrowser = false }
         }
         .onAppear {
             connected = service.isConnected

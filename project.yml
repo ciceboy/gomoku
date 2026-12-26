@@ -39,9 +39,13 @@ targets:
         NSLocalNetworkUsageDescription: "用于与附近设备通过蓝牙/Wi-Fi 直连对战五子棋、中国象棋、24 点或弓箭对决，不需要连接互联网"
         NSBonjourServices:
           - _gomoku-bt._tcp
+          - _gomoku-bt._udp
           - _xiangqi-bt._tcp
+          - _xiangqi-bt._udp
           - _twentyfour-bt._tcp
+          - _twentyfour-bt._udp
           - _archery-bt._tcp
+          - _archery-bt._udp
         NSBluetoothAlwaysUsageDescription: "用于与附近设备通过蓝牙直连对战五子棋、中国象棋、24 点或弓箭对决"
         NSBluetoothPeripheralUsageDescription: "用于与附近设备通过蓝牙直连对战五子棋、中国象棋、24 点或弓箭对决"
 
