@@ -104,6 +104,11 @@ struct TwentyFourRational: Equatable {
     }
 
     var isTwentyFour: Bool { num == 24 && den == 1 }
+
+    /// 界面展示：整数直接显示，分数显示为「分子/分母」
+    var displayText: String {
+        den == 1 ? "\(num)" : "\(num)/\(den)"
+    }
 }
 
 /// 求值错误：区分算式不完整、除以 0 与整数模式下的非整数结果
@@ -208,6 +213,84 @@ enum TwentyFourValidator {
         } catch {
             return .invalidExpression
         }
+    }
+}
+
+/// 分部计算的一张卡片：初始为单个数字，合并后变成中间结果
+struct TwentyFourTerm: Equatable, Identifiable {
+    let id: UUID
+    let value: TwentyFourRational
+    /// 卡片上显示的子算式（初始即数字本身）
+    let expression: String
+    /// 由几个原始数字合并而来（初始为 1）
+    let leafCount: Int
+
+    var isComposite: Bool { leafCount > 1 }
+    var displayValue: String { value.displayText }
+
+    init(id: UUID = UUID(), value: TwentyFourRational, expression: String, leafCount: Int) {
+        self.id = id
+        self.value = value
+        self.expression = expression
+        self.leafCount = leafCount
+    }
+}
+
+/// 分部计算的错误类型
+enum TwentyFourStepError: Error, Equatable {
+    case divisionByZero
+    case notInteger
+    case invalidOperator
+}
+
+/// 分部计算引擎：选择两张卡片和一个运算符，合并成一张结果卡片
+enum TwentyFourStepEngine {
+    static func initialTerms(for numbers: [Int]) -> [TwentyFourTerm] {
+        numbers.map { TwentyFourTerm(value: TwentyFourRational($0), expression: "\($0)", leafCount: 1) }
+    }
+
+    static func symbol(for op: Character) -> String {
+        switch op {
+        case "*": return "×"
+        case "/": return "÷"
+        default: return String(op)
+        }
+    }
+
+    static func merge(_ a: TwentyFourTerm, _ b: TwentyFourTerm, op: Character,
+                      calcMode: TwentyFourCalcMode) throws -> TwentyFourTerm {
+        let value: TwentyFourRational
+        switch op {
+        case "+":
+            value = a.value + b.value
+        case "-":
+            value = a.value - b.value
+        case "*":
+            value = a.value * b.value
+        case "/":
+            guard b.value.num != 0, let q = a.value / b.value else {
+                throw TwentyFourStepError.divisionByZero
+            }
+            if !calcMode.allowsFractions && q.den != 1 {
+                throw TwentyFourStepError.notInteger
+            }
+            value = q
+        default:
+            throw TwentyFourStepError.invalidOperator
+        }
+
+        let left = a.isComposite ? "(\(a.expression))" : a.expression
+        let right = b.isComposite ? "(\(b.expression))" : b.expression
+        return TwentyFourTerm(value: value,
+                              expression: "\(left) \(symbol(for: op)) \(right)",
+                              leafCount: a.leafCount + b.leafCount)
+    }
+
+    /// 判断最终卡片是否用齐四个数字并等于 24
+    static func checkFinal(terms: [TwentyFourTerm], puzzle: TwentyFourPuzzle) -> TwentyFourCheck {
+        guard terms.count == 1 else { return .invalidExpression }
+        guard terms[0].leafCount == puzzle.numbers.count else { return .notUsingNumbers }
+        return terms[0].value.isTwentyFour ? .correct : .notTwentyFour
     }
 }
 

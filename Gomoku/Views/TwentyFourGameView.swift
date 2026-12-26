@@ -99,37 +99,64 @@ struct TwentyFourGameView: View {
 
     @ViewBuilder
     private var numberCards: some View {
-        let numbers = vm.currentPuzzle?.numbers ?? []
         HStack(spacing: 10) {
-            ForEach(numbers.indices, id: \.self) { i in
-                Text("\(numbers[i])")
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
+            ForEach(vm.terms) { term in
+                let selected = vm.selectedTermID == term.id
+                Button {
+                    vm.tapTerm(term.id)
+                } label: {
+                    VStack(spacing: 2) {
+                        if term.isComposite {
+                            Text(term.expression)
+                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.5)
+                        }
+                        Text(term.displayValue)
+                            .font(.system(size: term.displayValue.count > 3 ? 26 : 34,
+                                          weight: .bold, design: .rounded))
+                            .foregroundStyle(Color.black.opacity(0.86))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.55)
+                    }
                     .frame(maxWidth: .infinity)
-                    .frame(height: 64)
-                    .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.88)))
+                    .frame(height: 76)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14)
+                            .fill(selected ? Color(red: 0.99, green: 0.88, blue: 0.62)
+                                           : Color.white.opacity(0.88))
+                    )
                     .overlay(
                         RoundedRectangle(cornerRadius: 14)
-                            .stroke(Color(red: 0.78, green: 0.55, blue: 0.30).opacity(0.55), lineWidth: 1.5)
+                            .stroke(selected ? Color(red: 0.82, green: 0.45, blue: 0.14)
+                                             : Color(red: 0.78, green: 0.55, blue: 0.30).opacity(0.55),
+                                    lineWidth: selected ? 2.5 : 1.5)
                     )
+                    .shadow(color: .black.opacity(selected ? 0.14 : 0), radius: 6, y: 2)
+                }
+                .buttonStyle(.plain)
+                .disabled(!vm.canInput)
             }
         }
         .padding(.horizontal, 16)
         .padding(.top, 4)
+        .animation(.easeInOut(duration: 0.16), value: vm.terms)
     }
 
     private var expressionBox: some View {
         ZStack(alignment: .leading) {
             RoundedRectangle(cornerRadius: 14)
                 .fill(Color.black.opacity(0.06))
-            if vm.expressionText.isEmpty {
-                Text("点下方数字与符号，凑出 24")
+            if vm.logText.isEmpty {
+                Text("点数字卡 → 点运算符 → 点另一张卡合并")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 14)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    Text(vm.expressionText)
-                        .font(.system(size: 26, weight: .semibold, design: .rounded))
+                    Text(vm.logText)
+                        .font(.system(size: 18, weight: .semibold, design: .rounded))
                         .padding(.horizontal, 14)
                         .lineLimit(1)
                 }
@@ -145,6 +172,12 @@ struct TwentyFourGameView: View {
             Text(hint)
                 .font(.subheadline.weight(.medium))
                 .multilineTextAlignment(.center)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 4)
+        } else if let hint = vm.stepHint {
+            Text(hint)
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 4)
         } else if vm.isSingle {
@@ -205,38 +238,25 @@ struct TwentyFourGameView: View {
     }
 
     private var keypad: some View {
-        let numbers = vm.currentPuzzle?.numbers ?? []
-        return VStack(spacing: 10) {
+        VStack(spacing: 10) {
             HStack(spacing: 10) {
-                ForEach(numbers.indices, id: \.self) { i in
-                    keyButton("\(numbers[i])",
-                              enabled: vm.canInput && vm.numberAvailable(numbers[i])) {
-                        vm.appendNumber(numbers[i])
-                    }
+                keyButton("+", enabled: vm.canInput, selected: vm.selectedOp == "+") {
+                    vm.selectOperator("+")
+                }
+                keyButton("−", enabled: vm.canInput, selected: vm.selectedOp == "-") {
+                    vm.selectOperator("-")
+                }
+                keyButton("×", enabled: vm.canInput, selected: vm.selectedOp == "*") {
+                    vm.selectOperator("*")
+                }
+                keyButton("÷", enabled: vm.canInput, selected: vm.selectedOp == "/") {
+                    vm.selectOperator("/")
                 }
             }
             HStack(spacing: 10) {
-                keyButton("(", enabled: vm.canInput) { vm.appendOpen() }
-                keyButton(")", enabled: vm.canInput) { vm.appendClose() }
-                keyButton("⌫", enabled: vm.canInput) { vm.backspace() }
-                keyButton("清空", enabled: vm.canInput) { vm.clearInput() }
+                keyButton("撤销", enabled: vm.canUndo) { vm.undoStep() }
+                keyButton("重来", enabled: vm.canReset) { vm.resetCalc() }
             }
-            HStack(spacing: 10) {
-                keyButton("+", enabled: vm.canInput) { vm.appendOperator("+") }
-                keyButton("−", enabled: vm.canInput) { vm.appendOperator("-") }
-                keyButton("×", enabled: vm.canInput) { vm.appendOperator("*") }
-                keyButton("÷", enabled: vm.canInput) { vm.appendOperator("/") }
-            }
-            Button {
-                vm.submit()
-            } label: {
-                Text("提交")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(!vm.canInput)
 
             if vm.isSingle {
                 Button {
@@ -252,18 +272,20 @@ struct TwentyFourGameView: View {
         .padding(.horizontal, 16)
     }
 
-    private func keyButton(_ title: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+    private func keyButton(_ title: String, enabled: Bool, selected: Bool = false,
+                           action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: title.count > 1 ? 16 : 22, weight: .semibold, design: .rounded))
-                .foregroundStyle(Color.black.opacity(enabled ? 0.85 : 0.35))
+                .foregroundStyle(selected ? Color.white : Color.black.opacity(enabled ? 0.85 : 0.35))
                 .frame(maxWidth: .infinity)
                 .frame(height: 50)
                 .background(RoundedRectangle(cornerRadius: 12)
-                    .fill(Color.white.opacity(enabled ? 0.9 : 0.42)))
+                    .fill(selected ? Color(red: 0.80, green: 0.42, blue: 0.16)
+                                   : Color.white.opacity(enabled ? 0.9 : 0.42)))
                 .overlay(
                     RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.black.opacity(0.08), lineWidth: 1)
+                        .stroke(selected ? Color.clear : Color.black.opacity(0.08), lineWidth: 1)
                 )
         }
         .buttonStyle(.plain)

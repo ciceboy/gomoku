@@ -42,6 +42,14 @@ enum GameMessage: Codable, Equatable {
     case tfAnswer(question: Int, correct: Bool)
     /// 24 点：客机请求再来一局
     case tfRematchRequest
+    /// 弓箭：客机就绪，通知主机可以开始
+    case archeryReady
+    /// 弓箭：主机权威对局状态广播
+    case archeryState(ArcheryMatchState)
+    /// 弓箭：射箭出手（初速度由主机权威模拟命中）
+    case archeryShot(round: Int, shooter: ArcherySide, vx: Double, vy: Double)
+    /// 弓箭：客机请求再来一局
+    case archeryRematchRequest
 }
 
 /// 编解码工具

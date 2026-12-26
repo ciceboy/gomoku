@@ -28,7 +28,14 @@ final class TwentyFourGameViewModel: ObservableObject {
     @Published private(set) var calcMode: TwentyFourCalcMode
 
     @Published var puzzles: [TwentyFourPuzzle] = []
-    @Published var tokens: [TwentyFourToken] = []
+    /// 分部计算：当前桌面上的卡片（初始 4 张数字卡，逐步合并）
+    @Published var terms: [TwentyFourTerm] = []
+    /// 当前选中的卡片
+    @Published var selectedTermID: UUID?
+    /// 当前选中的运算符
+    @Published var selectedOp: Character?
+    /// 每一步合并记录，例如「3 × 8 = 24」
+    @Published var stepLog: [String] = []
     @Published var toast: String?
     @Published var showResult = false
 
@@ -59,6 +66,12 @@ final class TwentyFourGameViewModel: ObservableObject {
     private var toastWorkItem: DispatchWorkItem?
     private var hostWatchdog: DispatchWorkItem?
     private var revealWorkItem: DispatchWorkItem?
+
+    private struct StepSnapshot {
+        let terms: [TwentyFourTerm]
+        let log: [String]
+    }
+    private var stepUndoStack: [StepSnapshot] = []
 
     private var isHost: Bool { bt.isHost }
     private var localPlayer: TwentyFourPlayer { bt.isHost ? .host : .guest }
@@ -170,12 +183,12 @@ final class TwentyFourGameViewModel: ObservableObject {
     private func startBluetoothMatch(with state: TwentyFourNetState) {
         waitingStart = false
         showResult = false
-        tokens = []
         awaitingSync = false
         buzzedLocally = false
         calcMode = state.calcMode
         puzzles = TwentyFourPuzzleFactory.makePuzzles(seed: state.seed, calcMode: state.calcMode)
         netState = state
+        resetCalculation()
         stopTickTimer()
         countdownTimer?.invalidate()
         startCountdown()
@@ -190,12 +203,12 @@ final class TwentyFourGameViewModel: ObservableObject {
             readyTimer?.invalidate()
             readyTimer = nil
             showResult = false
-            tokens = []
             awaitingSync = false
             buzzedLocally = false
             calcMode = state.calcMode
             puzzles = TwentyFourPuzzleFactory.makePuzzles(seed: state.seed, calcMode: state.calcMode)
             netState = state
+            resetCalculation()
             stopTickTimer()
             countdownTimer?.invalidate()
             startCountdown()
@@ -218,7 +231,7 @@ final class TwentyFourGameViewModel: ObservableObject {
         let phaseChanged = old?.phase != newState.phase
         let actorChanged = old?.actingPlayer != newState.actingPlayer
         if changedQuestion || oldRace != newRace || phaseChanged || actorChanged {
-            tokens = []
+            resetCalculation()
             buzzedLocally = false
         }
         awaitingSync = false
@@ -326,7 +339,7 @@ final class TwentyFourGameViewModel: ObservableObject {
               state.actingPlayer == localPlayer,
               countdown == 0, !showResult else { return }
         answerTurnKey = nil
-        tokens = []
+        resetCalculation()
         if isHost {
             hostHandleAnswer(player: .host, correct: false)
         } else {
@@ -429,7 +442,7 @@ final class TwentyFourGameViewModel: ObservableObject {
                                        hostScore: 0, guestScore: 0,
                                        hostCompleted: 0, guestCompleted: 0, winner: nil)
         showResult = false
-        tokens = []
+        resetCalculation()
         awaitingSync = false
         buzzedLocally = false
         netState = nil
@@ -449,7 +462,7 @@ final class TwentyFourGameViewModel: ObservableObject {
         singleIndex = 0
         singleSolved = 0
         singleSkipped = 0
-        tokens = []
+        resetCalculation()
         showResult = false
         stopTickTimer()
         startElapsedTimer()
@@ -463,12 +476,12 @@ final class TwentyFourGameViewModel: ObservableObject {
     func skipSingle() {
         guard case .single(_) = mode, !showResult else { return }
         singleSkipped += 1
-        tokens = []
         if singleIndex + 1 >= puzzles.count {
             finishSingle()
         } else {
             singleIndex += 1
         }
+        resetCalculation()
     }
 
     func rematch() {
@@ -492,17 +505,17 @@ final class TwentyFourGameViewModel: ObservableObject {
         switch mode {
         case .single(_):
             singleSolved += 1
-            tokens = []
             if singleIndex + 1 >= puzzles.count {
                 finishSingle()
             } else {
                 singleIndex += 1
+                resetCalculation()
                 showToast("答对了！")
             }
         case .bluetooth(let netMode, _):
             switch netMode {
             case .race:
-                tokens = []
+                resetCalculation()
                 guard let state = netState else { return }
                 if isHost {
                     var next = state
@@ -518,7 +531,7 @@ final class TwentyFourGameViewModel: ObservableObject {
                     bt.send(.tfProgress(completed: completed))
                 }
             case .buzz:
-                tokens = []
+                resetCalculation()
                 submitBuzzAnswer(correct: true)
                 showToast("答对了！")
             }
@@ -535,89 +548,128 @@ final class TwentyFourGameViewModel: ObservableObject {
         }
     }
 
-    private func handleWrongResult() {
-        switch mode {
-        case .single(_):
-            showToast("结果不是 24，再想想")
-        case .bluetooth(let netMode, _):
-            if netMode == .race {
-                showToast("结果不是 24，再想想")
-            } else {
-                tokens = []
-                submitBuzzAnswer(correct: false)
-                showToast("答错了")
+    // MARK: - 分部计算输入
+
+    /// 新题或重来时重置为四张初始数字卡
+    func resetCalculation() {
+        let numbers = currentPuzzle?.numbers ?? []
+        terms = TwentyFourStepEngine.initialTerms(for: numbers)
+        selectedTermID = nil
+        selectedOp = nil
+        stepLog = []
+        stepUndoStack = []
+    }
+
+    /// 重来：清空已合并的步骤，回到四张数字卡
+    func resetCalc() {
+        guard canInput else { return }
+        resetCalculation()
+    }
+
+    var canUndo: Bool {
+        canInput && !stepUndoStack.isEmpty
+    }
+
+    var canReset: Bool {
+        guard canInput else { return false }
+        return !stepUndoStack.isEmpty || selectedTermID != nil || selectedOp != nil
+    }
+
+    var logText: String {
+        stepLog.joined(separator: "   ")
+    }
+
+    var stepHint: String? {
+        guard canInput else { return nil }
+        if terms.count == 1 {
+            return "只剩一个结果，不是 24 可撤销调整"
+        }
+        if selectedTermID != nil && selectedOp == nil {
+            return "再点一个运算符"
+        }
+        if selectedOp != nil {
+            return "再点另一张数字卡"
+        }
+        return nil
+    }
+
+    func tapTerm(_ id: UUID) {
+        guard canInput, let tapped = terms.first(where: { $0.id == id }) else { return }
+        if let op = selectedOp, let firstID = selectedTermID {
+            guard let first = terms.first(where: { $0.id == firstID }) else {
+                selectedTermID = nil
+                selectedOp = nil
+                return
             }
+            if firstID == id {
+                selectedTermID = nil
+                selectedOp = nil
+                return
+            }
+            merge(first, tapped, op: op)
+        } else if selectedTermID == id {
+            selectedTermID = nil
+        } else {
+            selectedTermID = id
+            selectedOp = nil
         }
     }
 
-    func submit() {
-        guard canInput, let puzzle = currentPuzzle else { return }
-        let result = TwentyFourValidator.check(tokens: tokens, puzzle: puzzle, calcMode: calcMode)
-        switch result {
-        case .correct:
-            handleCorrectExpression()
-        case .notTwentyFour:
-            handleWrongResult()
-        case .notUsingNumbers:
-            showToast("四个数字必须各用一次")
-        case .notInteger:
-            showToast("只能用整数计算，除法必须整除")
-        case .invalidExpression:
-            showToast("算式还没写完整")
-        }
-    }
-
-    func appendNumber(_ n: Int) {
-        guard canInput, numberAvailable(n) else { return }
-        tokens.append(.number(n))
-    }
-
-    func appendOperator(_ c: Character) {
+    func selectOperator(_ c: Character) {
         guard canInput else { return }
-        guard let last = tokens.last else { return }
-        switch last {
-        case .number, .close:
-            tokens.append(.op(c))
-        default:
-            break
+        guard let selected = selectedTermID,
+              terms.contains(where: { $0.id == selected }) else {
+            showToast("先点一张数字卡")
+            return
         }
+        selectedOp = c
     }
 
-    func appendOpen() {
-        guard canInput else { return }
-        if let last = tokens.last {
-            switch last {
-            case .op, .open:
-                tokens.append(.open)
-            default:
+    private func merge(_ a: TwentyFourTerm, _ b: TwentyFourTerm, op: Character) {
+        guard let ia = terms.firstIndex(where: { $0.id == a.id }),
+              let ib = terms.firstIndex(where: { $0.id == b.id }) else { return }
+        do {
+            let result = try TwentyFourStepEngine.merge(a, b, op: op, calcMode: calcMode)
+            stepUndoStack.append(StepSnapshot(terms: terms, log: stepLog))
+            if stepUndoStack.count > 20 { stepUndoStack.removeFirst() }
+            let low = min(ia, ib), high = max(ia, ib)
+            var next = terms
+            next.remove(at: high)
+            next.remove(at: low)
+            next.insert(result, at: low)
+            terms = next
+            stepLog.append("\(a.expression) \(TwentyFourStepEngine.symbol(for: op)) \(b.expression) = \(result.displayValue)")
+            selectedTermID = nil
+            selectedOp = nil
+            if terms.count == 1 {
+                let puzzle = currentPuzzle ?? TwentyFourPuzzle(numbers: [])
+                if TwentyFourStepEngine.checkFinal(terms: terms, puzzle: puzzle) == .correct {
+                    handleCorrectExpression()
+                } else {
+                    showToast("结果是 \(result.displayValue)，不是 24，可撤销调整")
+                }
+            }
+        } catch let error as TwentyFourStepError {
+            selectedOp = nil
+            switch error {
+            case .divisionByZero:
+                showToast("不能除以 0")
+            case .notInteger:
+                showToast("只能用整数计算，除法必须整除")
+            case .invalidOperator:
                 break
             }
-        } else {
-            tokens.append(.open)
+        } catch {
+            selectedOp = nil
         }
     }
 
-    func appendClose() {
-        guard canInput else { return }
-        guard let last = tokens.last else { return }
-        switch last {
-        case .number, .close:
-            let opens = tokens.filter { $0 == .open }.count
-            let closes = tokens.filter { $0 == .close }.count
-            if opens > closes { tokens.append(.close) }
-        default:
-            break
-        }
-    }
-
-    func backspace() {
-        guard canInput, !tokens.isEmpty else { return }
-        tokens.removeLast()
-    }
-
-    func clearInput() {
-        guard canInput else { return }
-        tokens.removeAll()
+    func undoStep() {
+        guard canInput, let snap = stepUndoStack.popLast() else { return }
+        terms = snap.terms
+        stepLog = snap.log
+        selectedTermID = nil
+        selectedOp = nil
     }
 
     func buzzTapped() {
@@ -628,17 +680,6 @@ final class TwentyFourGameViewModel: ObservableObject {
             buzzedLocally = true
             bt.send(.tfBuzz(question: state.questionIndex))
         }
-    }
-
-    func numberAvailable(_ n: Int) -> Bool {
-        guard let puzzle = currentPuzzle else { return false }
-        let total = puzzle.numbers.filter { $0 == n }.count
-        guard total > 0 else { return false }
-        let used = tokens.reduce(0) { partial, tok in
-            if case .number(let v) = tok, v == n { return partial + 1 }
-            return partial
-        }
-        return used < total
     }
 
     // MARK: - 界面派生状态
@@ -765,10 +806,6 @@ final class TwentyFourGameViewModel: ObservableObject {
     var revealAnswerText: String? {
         guard let puzzle = currentPuzzle else { return nil }
         return TwentyFourSolver.solution(for: puzzle.numbers, calcMode: calcMode)
-    }
-
-    var expressionText: String {
-        tokens.map { $0.display }.joined(separator: " ")
     }
 
     var isSingle: Bool {

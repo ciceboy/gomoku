@@ -118,6 +118,63 @@ final class TwentyFourTests: XCTestCase {
         }
     }
 
+    // MARK: - 分部计算
+
+    func testStepMergeRespectsIntegerAndFractionRules() throws {
+        let intTerms = TwentyFourStepEngine.initialTerms(for: [8, 4, 3, 6])
+        // 8 ÷ 4 = 2，整数模式可整除
+        let half = try TwentyFourStepEngine.merge(intTerms[0], intTerms[1], op: "/", calcMode: .integer)
+        XCTAssertEqual(half.value, TwentyFourRational(2))
+        XCTAssertEqual(half.displayValue, "2")
+        XCTAssertEqual(half.leafCount, 2)
+
+        // 3 ÷ 6 在整数模式被拒绝，分数模式约分为 1/2
+        XCTAssertThrowsError(try TwentyFourStepEngine.merge(intTerms[2], intTerms[3], op: "/", calcMode: .integer)) { error in
+            XCTAssertEqual(error as? TwentyFourStepError, TwentyFourStepError.notInteger)
+        }
+        let frac = try TwentyFourStepEngine.merge(intTerms[2], intTerms[3], op: "/", calcMode: .fraction)
+        XCTAssertEqual(frac.displayValue, "1/2")
+        XCTAssertEqual(frac.value, TwentyFourRational(1, 2))
+
+        // 除以 0 两种模式都拒绝
+        let zero = try TwentyFourStepEngine.merge(intTerms[1], intTerms[1], op: "-", calcMode: .integer)
+        XCTAssertThrowsError(try TwentyFourStepEngine.merge(intTerms[0], zero, op: "/", calcMode: .fraction)) { error in
+            XCTAssertEqual(error as? TwentyFourStepError, TwentyFourStepError.divisionByZero)
+        }
+    }
+
+    func testStepByStepFractionSolutionAndFinalCheck() throws {
+        // 8 ÷ (3 − 8 ÷ 3) = 24 分步完成（分数模式）
+        let puzzle = TwentyFourPuzzle(numbers: [3, 3, 8, 8])
+        var terms = TwentyFourStepEngine.initialTerms(for: puzzle.numbers)
+        // [3, 3, 8, 8]：取一个 8 和一个 3 做 8 ÷ 3
+        let d = try TwentyFourStepEngine.merge(terms[2], terms[0], op: "/", calcMode: .fraction)
+        XCTAssertEqual(d.displayValue, "8/3")
+        terms = [terms[1], terms[3], d]
+        // 3 − 8/3 = 1/3
+        let e = try TwentyFourStepEngine.merge(terms[0], terms[2], op: "-", calcMode: .fraction)
+        XCTAssertEqual(e.value, TwentyFourRational(1, 3))
+        terms = [terms[1], e]
+        // 8 ÷ 1/3 = 24
+        let f = try TwentyFourStepEngine.merge(terms[0], terms[1], op: "/", calcMode: .fraction)
+        XCTAssertEqual(f.value, TwentyFourRational(24))
+        XCTAssertEqual(TwentyFourStepEngine.checkFinal(terms: [f], puzzle: puzzle), .correct)
+    }
+
+    func testStepFinalCheckRejectsNotTwentyFour() throws {
+        let puzzle = TwentyFourPuzzle(numbers: [1, 2, 3, 4])
+        var terms = TwentyFourStepEngine.initialTerms(for: puzzle.numbers)
+        // 1+2=3, 3+3=6, 6+4=10
+        let t1 = try TwentyFourStepEngine.merge(terms[0], terms[1], op: "+", calcMode: .integer)
+        terms = [t1, terms[2], terms[3]]
+        let t2 = try TwentyFourStepEngine.merge(terms[0], terms[1], op: "+", calcMode: .integer)
+        terms = [t2, terms[2]]
+        let t3 = try TwentyFourStepEngine.merge(terms[0], terms[1], op: "+", calcMode: .integer)
+        XCTAssertEqual(t3.displayValue, "10")
+        XCTAssertEqual(TwentyFourStepEngine.checkFinal(terms: [t3], puzzle: puzzle), .notTwentyFour)
+        XCTAssertEqual(TwentyFourStepEngine.checkFinal(terms: terms, puzzle: puzzle), .invalidExpression)
+    }
+
     func testMessageCodecWithTwentyFourState() {
         let state = TwentyFourNetState(mode: .buzz, calcMode: .integer, seed: 42, questionIndex: 3,
                                        phase: .secondChance, actingPlayer: .guest,

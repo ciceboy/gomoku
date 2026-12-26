@@ -124,8 +124,8 @@ struct TwentyFourMenuView: View {
                     .padding(.horizontal)
 
                     Text(calcMode == .integer
-                         ? "每个数字必须且只能使用一次 · 当前：整数模式"
-                         : "每个数字必须且只能使用一次 · 当前：分数模式")
+                         ? "点数字卡与运算符合并计算 · 当前：整数模式"
+                         : "点数字卡与运算符合并计算 · 当前：分数模式")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .padding(.bottom, 12)

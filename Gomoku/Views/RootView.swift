@@ -11,20 +11,21 @@ struct RootView: View {
                            startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
 
-            VStack(spacing: 28) {
-                VStack(spacing: 8) {
+            VStack(spacing: 18) {
+                VStack(spacing: 6) {
                     Text("七卡小游戏")
-                        .font(.system(size: 38, weight: .bold, design: .rounded))
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
                     Text("选择一款游戏 · 支持单机 AI 与蓝牙直连")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                .padding(.top, 24)
+                .padding(.top, 12)
 
-                VStack(spacing: 16) {
+                VStack(spacing: 12) {
                     gameCard(for: .gomoku)
                     gameCard(for: .xiangqi)
                     gameCard(for: .twentyFour)
+                    gameCard(for: .archery)
                 }
                 .padding(.horizontal, 24)
 
@@ -43,6 +44,8 @@ struct RootView: View {
                 XiangqiMenuView { selectedGame = nil }
             case .twentyFour:
                 TwentyFourMenuView { selectedGame = nil }
+            case .archery:
+                ArcheryMenuView { selectedGame = nil }
             }
         }
     }
@@ -53,7 +56,7 @@ struct RootView: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(iconBackground(for: kind))
-                        .frame(width: 68, height: 68)
+                        .frame(width: 60, height: 60)
                     switch kind {
                     case .gomoku:
                         HStack(spacing: -6) {
@@ -76,6 +79,15 @@ struct RootView: View {
                             .frame(width: 48, height: 48)
                             .background(Circle().fill(Color(red: 0.80, green: 0.36, blue: 0.16)))
                             .overlay(Circle().stroke(Color(red: 0.62, green: 0.24, blue: 0.08), lineWidth: 2))
+                    case .archery:
+                        Text("弓")
+                            .font(.system(size: 26, weight: .heavy))
+                            .foregroundColor(.white)
+                            .frame(width: 48, height: 48)
+                            .background(Circle().fill(LinearGradient(colors: [Color(red: 0.78, green: 0.48, blue: 0.20),
+                                                                            Color(red: 0.56, green: 0.30, blue: 0.10)],
+                                                                     startPoint: .top, endPoint: .bottom)))
+                            .overlay(Circle().stroke(Color(red: 0.42, green: 0.23, blue: 0.08), lineWidth: 2))
                     }
                 }
                 VStack(alignment: .leading, spacing: 4) {
@@ -91,7 +103,7 @@ struct RootView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.secondary)
             }
-            .padding(18)
+            .padding(12)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -102,6 +114,7 @@ struct RootView: View {
         case .gomoku: return Color.black.opacity(0.08)
         case .xiangqi: return Color(red: 0.78, green: 0.16, blue: 0.12).opacity(0.12)
         case .twentyFour: return Color(red: 0.80, green: 0.42, blue: 0.16).opacity(0.14)
+        case .archery: return Color(red: 0.57, green: 0.34, blue: 0.14).opacity(0.14)
         }
     }
 }

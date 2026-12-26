@@ -49,6 +49,7 @@ struct BluetoothLobbyView: View {
         case .gomoku: return asHost ? "你执黑棋（先手）" : "你执白棋（后手）"
         case .xiangqi: return asHost ? "你执红方（先手）" : "你执黑方（后手）"
         case .twentyFour: return asHost ? "你是主机（主持对局）" : "你是客户端（参与对局）"
+        case .archery: return asHost ? "你是主机（左侧 · 首局先射）" : "你是客户端（右侧）"
         }
     }
 
@@ -57,6 +58,7 @@ struct BluetoothLobbyView: View {
         case .gomoku: return "主机执黑先手，客户端执白后手"
         case .xiangqi: return "主机执红先手，客户端执黑后手"
         case .twentyFour: return "主机生成同一组题目并主持对局"
+        case .archery: return "主机在左侧、客户端在右侧，每局 3 血，10 局计分"
         }
     }
 
@@ -65,6 +67,7 @@ struct BluetoothLobbyView: View {
         case .gomoku: return "创建房间（执黑先手）"
         case .xiangqi: return "创建房间（执红先手）"
         case .twentyFour: return "创建房间（主机）"
+        case .archery: return "创建房间（主机 · 左侧）"
         }
     }
 
@@ -73,6 +76,7 @@ struct BluetoothLobbyView: View {
         case .gomoku: return "加入附近房间（执白后手）"
         case .xiangqi: return "加入附近房间（执黑后手）"
         case .twentyFour: return "加入附近房间（客户端）"
+        case .archery: return "加入附近房间（客户端 · 右侧）"
         }
     }
 
