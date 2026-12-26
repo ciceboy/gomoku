@@ -882,7 +882,7 @@ final class TwentyFourGameViewModel: ObservableObject {
         toastWorkItem = nil
         if case .bluetooth(_, _) = mode {
             bt.unbind(owner: self)
-            bt.disconnect()
+            bt.disconnect(source: "离开对局-24点")
         }
     }
 }

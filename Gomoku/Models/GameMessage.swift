@@ -64,3 +64,36 @@ enum MessageCodec {
         try? JSONDecoder().decode(GameMessage.self, from: data)
     }
 }
+
+extension GameMessage {
+    /// 连接日志里显示的消息名（不含关联值，便于合并统计）
+    var logName: String {
+        switch self {
+        case .move: return "move"
+        case .undoRequest: return "undoRequest"
+        case .undoAccept: return "undoAccept"
+        case .decline: return "decline"
+        case .restartRequest: return "restartRequest"
+        case .restartAccept: return "restartAccept"
+        case .resign: return "resign"
+        case .sync: return "sync"
+        case .role: return "role"
+        case .notice: return "notice"
+        case .xiangqiMove: return "xiangqiMove"
+        case .xiangqiSync: return "xiangqiSync"
+        case .xiangqiRole: return "xiangqiRole"
+        case .xiangqiResign: return "xiangqiResign"
+        case .ready: return "ready"
+        case .tfReady: return "tfReady"
+        case .tfState: return "tfState"
+        case .tfProgress: return "tfProgress"
+        case .tfBuzz: return "tfBuzz"
+        case .tfAnswer: return "tfAnswer"
+        case .tfRematchRequest: return "tfRematchRequest"
+        case .archeryReady: return "archeryReady"
+        case .archeryState: return "archeryState"
+        case .archeryShot: return "archeryShot"
+        case .archeryRematchRequest: return "archeryRematchRequest"
+        }
+    }
+}

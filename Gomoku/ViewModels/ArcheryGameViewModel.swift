@@ -460,7 +460,7 @@ final class ArcheryGameViewModel: ObservableObject {
         toastWorkItem = nil
         if case .bluetooth = mode {
             bt.unbind(owner: self)
-            bt.disconnect()
+            bt.disconnect(source: "离开对局-弓箭")
         }
     }
 

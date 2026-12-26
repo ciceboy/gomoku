@@ -114,7 +114,7 @@ struct BluetoothLobbyView: View {
                 VStack(spacing: 16) {
                     Button {
                         asHost = true
-                        service.resetSession()
+                        service.resetSession(source: "大厅-创建房间")
                         service.startHosting()
                     } label: {
                         Label(createLabel, systemImage: "radio")
@@ -125,7 +125,7 @@ struct BluetoothLobbyView: View {
 
                     Button {
                         asHost = false
-                        service.resetSession()
+                        service.resetSession(source: "大厅-加入房间")
                         service.attachAsGuest()
                         showBrowser = true
                     } label: {
@@ -151,12 +151,17 @@ struct BluetoothLobbyView: View {
             Spacer()
 
             Button("返回") {
-                service.disconnect()
+                service.disconnect(source: "大厅-返回")
                 onBack()
             }
             .foregroundStyle(.secondary)
         }
         .padding()
+        .overlay(alignment: .topTrailing) {
+            BluetoothLogButton(style: .pill)
+                .padding(.top, 12)
+                .padding(.trailing, 16)
+        }
         .sheet(isPresented: $showBrowser) {
             ZStack(alignment: .top) {
                 PeerBrowserRepresentable(service: service) {

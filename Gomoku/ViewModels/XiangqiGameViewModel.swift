@@ -109,7 +109,7 @@ final class XiangqiGameViewModel: ObservableObject {
     }
 
     func cancelReconnect() {
-        bt.disconnect()
+        bt.disconnect(source: "取消重连-象棋")
         reconnecting = false
         disconnected = true
     }
@@ -288,7 +288,7 @@ final class XiangqiGameViewModel: ObservableObject {
         readyTimer = nil
         if case .bluetooth = mode {
             bt.unbind(owner: self)
-            bt.disconnect()
+            bt.disconnect(source: "离开对局-象棋")
         }
     }
 

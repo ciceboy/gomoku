@@ -118,6 +118,9 @@ struct ArcheryGameView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background(.ultraThinMaterial, in: Capsule())
+            if !vm.isSingle {
+                BluetoothLogButton()
+            }
         }
         .padding(.horizontal, 12)
         .padding(.top, 4)

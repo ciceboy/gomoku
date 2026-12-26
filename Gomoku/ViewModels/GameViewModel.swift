@@ -121,7 +121,7 @@ final class GameViewModel: ObservableObject {
     }
 
     func cancelReconnect() {
-        bt.disconnect()
+        bt.disconnect(source: "取消重连-五子棋")
         reconnecting = false
         disconnected = true
     }
@@ -280,7 +280,7 @@ final class GameViewModel: ObservableObject {
         readyTimer = nil
         if case .bluetooth = mode {
             bt.unbind(owner: self)
-            bt.disconnect()
+            bt.disconnect(source: "离开对局-五子棋")
         }
     }
 
