@@ -548,8 +548,8 @@ enum ArcheryObstacleFactory {
             case .hanging, .floating: chance = 1.0
             }
             guard Double.random(in: 0...1, using: &rng) < chance else { return nil }
-            var amp = Double.random(in: (axis == .horizontal ? 0.025 : 0.020)...
-                                              (axis == .horizontal ? 0.060 : 0.055), using: &rng) * intensity
+            let ampRange: ClosedRange<Double> = axis == .horizontal ? 0.025...0.060 : 0.020...0.055
+            var amp = Double.random(in: ampRange, using: &rng) * intensity
             // 裁剪振幅，保证运动全程不出界、不穿地、不压人物、不越中线
             if axis == .horizontal {
                 amp = min(amp, x - 0.18, 0.49 - x - width)
