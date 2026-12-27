@@ -130,8 +130,8 @@ struct DrawGuessGameView: View {
                     for stroke in vm.state.strokes {
                         guard stroke.points.count > 1 else {
                             if let p = stroke.points.first {
-                                let r = stroke.width * size.width / 2
-                                let rect = CGRect(x: p.x * size.width - r, y: p.y * size.height - r,
+                                let r = CGFloat(stroke.width) * size.width / 2
+                                let rect = CGRect(x: CGFloat(p.x) * size.width - r, y: CGFloat(p.y) * size.height - r,
                                                   width: r * 2, height: r * 2)
                                 context.fill(Path(ellipseIn: rect),
                                              with: .color(palette[min(stroke.colorIndex, palette.count - 1)]))
@@ -139,14 +139,14 @@ struct DrawGuessGameView: View {
                             continue
                         }
                         var path = Path()
-                        path.move(to: CGPoint(x: stroke.points[0].x * size.width,
-                                              y: stroke.points[0].y * size.height))
+                        path.move(to: CGPoint(x: CGFloat(stroke.points[0].x) * size.width,
+                                              y: CGFloat(stroke.points[0].y) * size.height))
                         for p in stroke.points.dropFirst() {
-                            path.addLine(to: CGPoint(x: p.x * size.width, y: p.y * size.height))
+                            path.addLine(to: CGPoint(x: CGFloat(p.x) * size.width, y: CGFloat(p.y) * size.height))
                         }
                         context.stroke(path,
                                        with: .color(palette[min(stroke.colorIndex, palette.count - 1)]),
-                                       style: StrokeStyle(lineWidth: stroke.width * size.width,
+                                       style: StrokeStyle(lineWidth: CGFloat(stroke.width) * size.width,
                                                           lineCap: .round, lineJoin: .round))
                     }
                 }
@@ -171,8 +171,8 @@ struct DrawGuessGameView: View {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 guard vm.state.phase == .drawing, vm.iAmDrawer, side > 0 else { return }
-                let point = DrawPoint(x: min(max(value.location.x / side, 0), 1),
-                                      y: min(max(value.location.y / side, 0), 1))
+                let point = DrawPoint(x: Double(min(max(value.location.x / side, 0), 1)),
+                                      y: Double(min(max(value.location.y / side, 0), 1)))
                 if currentStrokeID == nil {
                     currentStrokeID = UUID()
                     lastSentPoint = point
