@@ -99,7 +99,8 @@ final class BluetoothLogTests: XCTestCase {
         XCTAssertEqual(GameMessage.archeryReady.logName, "archeryReady")
         XCTAssertEqual(GameMessage.sync(moves: [], turn: .black).logName, "sync")
         XCTAssertEqual(GameMessage.xiangqiSync(moves: [], turn: .red).logName, "xiangqiSync")
-        XCTAssertEqual(GameMessage.archeryShot(round: 1, shooter: .host, vx: 0, vy: 0).logName, "archeryShot")
+        XCTAssertEqual(GameMessage.archeryShot(round: 1, shooter: .host, vx: 0, vy: 0,
+                                               launchTime: 0, simulation: nil).logName, "archeryShot")
         XCTAssertEqual(GameMessage.decline("原因").logName, "decline")
     }
 

@@ -19,6 +19,8 @@ final class ArcheryGameViewModel: ObservableObject {
     @Published var toast: String?
     @Published var showResult = false
     @Published var awaitingSync = false
+    /// 本局已过秒数，驱动障碍动态移动（每局从 0 开始）
+    @Published var obstacleTime: Double = 0
 
     private let bt = BluetoothService.shared
     private var pendingShot: ArcheryShot?
@@ -28,6 +30,8 @@ final class ArcheryGameViewModel: ObservableObject {
     private var flightStart: Date?
     private var flightDuration: Double = 0.2
 
+    private var clockTimer: Timer?
+    private var roundStart: Date = Date()
     private var readyTimer: Timer?
     private var nextRoundWorkItem: DispatchWorkItem?
     private var toastWorkItem: DispatchWorkItem?
@@ -76,9 +80,27 @@ final class ArcheryGameViewModel: ObservableObject {
 
     deinit {
         flightTimer?.invalidate()
+        clockTimer?.invalidate()
         readyTimer?.invalidate()
         nextRoundWorkItem?.cancel()
         toastWorkItem?.cancel()
+    }
+
+    // MARK: - 动态障碍时钟（每局从 0 计时）
+
+    private func startClock() {
+        roundStart = Date()
+        obstacleTime = 0
+        clockTimer?.invalidate()
+        clockTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            self.obstacleTime = Date().timeIntervalSince(self.roundStart)
+        }
+    }
+
+    private func stopClock() {
+        clockTimer?.invalidate()
+        clockTimer = nil
     }
 
     // MARK: - 蓝牙绑定
@@ -97,6 +119,7 @@ final class ArcheryGameViewModel: ObservableObject {
         nextRoundWorkItem?.cancel()
         nextRoundWorkItem = nil
         readyTimer?.invalidate()
+        stopClock()
         resetFlight()
     }
 
@@ -114,27 +137,29 @@ final class ArcheryGameViewModel: ObservableObject {
             guard !isHostSide else { return }
             receiveState(newState)
 
-        case .archeryShot(let round, let shooter, let vx, let vy):
+        case .archeryShot(let round, let shooter, let vx, let vy, let launchTime, let simulation):
             guard let s = state,
                   s.roundIndex == round, s.phase == .aiming,
                   s.turn == shooter, !isFlying else { return }
             let shot = ArcheryShot(vx: vx, vy: vy)
             if isHostSide {
-                // 主机权威：接收客机出手并结算
+                // 主机权威：按发射时刻的障碍位置自行模拟并结算，不信任客机结果
                 guard shooter == .guest else { return }
+                let sim = ArcheryEngine.simulate(shot: shot, shooter: shooter,
+                                                 obstacles: s.obstacles, launchTime: launchTime)
                 isFlying = true
                 hitMarker = nil
                 hitSide = nil
-                startFlight(shot: shot, shooter: shooter) { [weak self] outcome in
+                startFlight(shot: shot, shooter: shooter, simulation: sim) { [weak self] outcome in
                     self?.hostApplyFlight(shooter: shooter, outcome: outcome)
                 }
             } else {
-                // 客机：播放主机射来的箭，结果以随后收到的状态为准
-                guard shooter == .host else { return }
+                // 客机：播放主机权威模拟结果，结果以随后收到的状态为准
+                guard shooter == .host, let sim = simulation else { return }
                 isFlying = true
                 hitMarker = nil
                 hitSide = nil
-                startFlight(shot: shot, shooter: shooter) { _ in }
+                startFlight(shot: shot, shooter: shooter, simulation: sim) { _ in }
             }
 
         case .archeryRematchRequest:
@@ -150,7 +175,7 @@ final class ArcheryGameViewModel: ObservableObject {
 
     private func startSingle(difficulty: ArcheryDifficulty) {
         let seed = Int.random(in: 1...1_000_000)
-        let obstacles = ArcheryObstacleFactory.generate(seed: seed, round: 1, difficulty: difficulty)
+        let obstacles = ArcheryObstacleSequence.shared.next(seed: seed, round: 1, difficulty: difficulty)
         let s = ArcheryMatchState(seed: seed, roundIndex: 1, phase: .aiming, turn: .host,
                                   hostHP: ArcheryRules.startingHP, guestHP: ArcheryRules.startingHP,
                                   hostRoundsWon: 0, guestRoundsWon: 0,
@@ -158,11 +183,12 @@ final class ArcheryGameViewModel: ObservableObject {
         resetAllTransient()
         state = s
         showResult = false
+        startClock()
     }
 
     private func beginHostMatch() {
         let seed = Int.random(in: 1...1_000_000)
-        let obstacles = ArcheryObstacleFactory.generate(seed: seed, round: 1, difficulty: nil)
+        let obstacles = ArcheryObstacleSequence.shared.next(seed: seed, round: 1, difficulty: nil)
         let s = ArcheryMatchState(seed: seed, roundIndex: 1, phase: .aiming, turn: .host,
                                   hostHP: ArcheryRules.startingHP, guestHP: ArcheryRules.startingHP,
                                   hostRoundsWon: 0, guestRoundsWon: 0,
@@ -172,6 +198,7 @@ final class ArcheryGameViewModel: ObservableObject {
         awaitingSync = false
         resetAllTransient()
         state = s
+        startClock()
         updateState(s, broadcast: true)
     }
 
@@ -185,6 +212,7 @@ final class ArcheryGameViewModel: ObservableObject {
             resetAllTransient()
             nextRoundWorkItem?.cancel()
             nextRoundWorkItem = nil
+            startClock()
         }
         updateState(newState, broadcast: false)
     }
@@ -196,6 +224,7 @@ final class ArcheryGameViewModel: ObservableObject {
 
         if let old = old, old.roundIndex != newState.roundIndex {
             resetAllTransient()
+            startClock()
         }
 
         if newState.phase == .finished {
@@ -203,6 +232,7 @@ final class ArcheryGameViewModel: ObservableObject {
             nextRoundWorkItem?.cancel()
             nextRoundWorkItem = nil
             resetFlight()
+            stopClock()
         }
         if broadcast && isHostSide {
             bt.send(.archeryState(newState))
@@ -285,14 +315,20 @@ final class ArcheryGameViewModel: ObservableObject {
         pendingShot = nil
         isFlying = true
 
+        let launchTime = obstacleTime
+        let sim = ArcheryEngine.simulate(shot: shot, shooter: shooter,
+                                         obstacles: s.obstacles, launchTime: launchTime)
         if case .bluetooth = mode {
-            bt.send(.archeryShot(round: s.roundIndex, shooter: shooter, vx: shot.vx, vy: shot.vy))
+            // 主机下发权威模拟结果；客机只上报发射速度与本局发射时刻
+            bt.send(.archeryShot(round: s.roundIndex, shooter: shooter,
+                                 vx: shot.vx, vy: shot.vy,
+                                 launchTime: launchTime, simulation: isHostSide ? sim : nil))
             if !isHostSide && shooter == mySide {
                 awaitingSync = true
             }
         }
 
-        startFlight(shot: shot, shooter: shooter) { [weak self] outcome in
+        startFlight(shot: shot, shooter: shooter, simulation: sim) { [weak self] outcome in
             self?.flightFinished(shooter: shooter, outcome: outcome)
         }
     }
@@ -318,6 +354,7 @@ final class ArcheryGameViewModel: ObservableObject {
         state = next
         if next.phase == .finished {
             showResult = true
+            stopClock()
         } else if next.turn == .guest {
             scheduleAIShotIfNeeded()
         }
@@ -339,10 +376,11 @@ final class ArcheryGameViewModel: ObservableObject {
             guard let self = self, let cur = self.state,
                   cur.phase == .roundOver, self.isHostSide else { return }
             let nextRound = cur.roundIndex + 1
-            let obstacles = ArcheryObstacleFactory.generate(seed: cur.seed, round: nextRound, difficulty: nil)
+            let obstacles = ArcheryObstacleSequence.shared.next(seed: cur.seed, round: nextRound, difficulty: nil)
             let next = ArcheryRules.nextRound(from: cur, obstacles: obstacles)
             self.resetAllTransient()
             self.updateState(next, broadcast: true)
+            self.startClock()
         }
         nextRoundWorkItem = item
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: item)
@@ -356,10 +394,10 @@ final class ArcheryGameViewModel: ObservableObject {
     // MARK: - 弹道动画
 
     private func startFlight(shot: ArcheryShot, shooter: ArcherySide,
+                             simulation: ArcherySimulation,
                              completion: @escaping (ArcheryOutcome) -> Void) {
         flightTimer?.invalidate()
-        let obstacles = state?.obstacles ?? []
-        let sim = ArcheryEngine.simulate(shot: shot, shooter: shooter, obstacles: obstacles)
+        let sim = simulation
         flightPath = sim.path
         flightDuration = max(sim.duration, 0.16)
         flightStart = Date()
@@ -408,9 +446,11 @@ final class ArcheryGameViewModel: ObservableObject {
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
             guard let self = self, self.aiToken == token else { return }
+            let launchTime = self.obstacleTime
             DispatchQueue.global(qos: .userInitiated).async {
                 let shot = ArcheryAI.chooseShot(shooter: .guest, obstacles: obstacles,
-                                                difficulty: difficulty, seed: seed)
+                                                difficulty: difficulty, seed: seed,
+                                                launchTime: launchTime)
                 DispatchQueue.main.async {
                     guard self.aiToken == token,
                           let cur = self.state,
@@ -452,6 +492,7 @@ final class ArcheryGameViewModel: ObservableObject {
     func leaveToMenu() {
         flightTimer?.invalidate()
         flightTimer = nil
+        stopClock()
         readyTimer?.invalidate()
         readyTimer = nil
         nextRoundWorkItem?.cancel()

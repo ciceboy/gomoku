@@ -37,6 +37,7 @@ struct ArcheryGameView: View {
                                          hitSide: vm.hitSide,
                                          aimAngle: vm.aimAngle,
                                          aimPower: vm.aimPower,
+                                         obstacleTime: vm.obstacleTime,
                                          canShoot: vm.canShoot,
                                          onAim: { dx, dy in vm.updateAim(dragX: dx, dragY: dy) },
                                          onFire: { dx, dy in vm.fireAim(dragX: dx, dragY: dy) },

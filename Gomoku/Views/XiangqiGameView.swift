@@ -57,7 +57,8 @@ struct XiangqiGameView: View {
             XiangqiBoardView(board: vm.board, mySide: vm.mySide,
                              selected: vm.selected,
                              legalTargets: vm.legalTargetsForSelection,
-                             canPlay: canPlay) { r, c in
+                             canPlay: canPlay,
+                             checkSide: vm.checkSide) { r, c in
                 vm.tap(row: r, col: c)
             }
             .aspectRatio(0.9, contentMode: .fit)

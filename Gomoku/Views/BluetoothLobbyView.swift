@@ -16,6 +16,8 @@ struct BluetoothLobbyView: View {
         case .xiangqi: return asHost ? "你执红方（先手）" : "你执黑方（后手）"
         case .twentyFour: return asHost ? "你是主机（主持对局）" : "你是客户端（参与对局）"
         case .archery: return asHost ? "你是主机（左侧 · 首局先射）" : "你是客户端（右侧）"
+        case .blackjack: return asHost ? "你是主机（首局坐庄）" : "你是客户端（首局闲家）"
+        case .drawGuess: return asHost ? "你是主机（首轮你画）" : "你是客户端（首轮你猜）"
         }
     }
 
@@ -25,6 +27,8 @@ struct BluetoothLobbyView: View {
         case .xiangqi: return "主机执红先手，客户端执黑后手"
         case .twentyFour: return "主机生成同一组题目并主持对局"
         case .archery: return "主机在左侧、客户端在右侧，每局 3 血，10 局计分"
+        case .blackjack: return "各 10000 本金，每局轮换坐庄，闲家下注 100~1000"
+        case .drawGuess: return "轮流画猜词，每轮 90 秒，猜对双方都得分"
         }
     }
 
@@ -34,6 +38,8 @@ struct BluetoothLobbyView: View {
         case .xiangqi: return "创建房间（执红先手）"
         case .twentyFour: return "创建房间（主机）"
         case .archery: return "创建房间（主机 · 左侧）"
+        case .blackjack: return "创建房间（首局坐庄）"
+        case .drawGuess: return "创建房间（首轮你画）"
         }
     }
 
@@ -43,6 +49,8 @@ struct BluetoothLobbyView: View {
         case .xiangqi: return "加入附近房间（执黑后手）"
         case .twentyFour: return "加入附近房间（客户端）"
         case .archery: return "加入附近房间（客户端 · 右侧）"
+        case .blackjack: return "加入附近房间（首局闲家）"
+        case .drawGuess: return "加入附近房间（首轮你猜）"
         }
     }
 

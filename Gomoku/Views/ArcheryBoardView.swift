@@ -11,6 +11,8 @@ struct ArcheryBoardView: View {
     /// 拉弓瞄准角度（弧度）与力度（0~1）；nil 表示当前没有在拉弓
     let aimAngle: Double?
     let aimPower: Double
+    /// 本局已过秒数，用于计算运动障碍的当前位置
+    let obstacleTime: Double
     let canShoot: Bool
     let onAim: (Double, Double) -> Void
     let onFire: (Double, Double) -> Void
@@ -119,7 +121,7 @@ struct ArcheryBoardView: View {
     private func drawObstacles(context: inout GraphicsContext, size: CGSize) {
         let groundTop = convert(ArcheryPoint(x: 0, y: ArcheryArena.groundY), size).y
         for obstacle in state.obstacles {
-            let r = rect(obstacle.rect, size)
+            let r = rect(obstacle.rect(at: obstacleTime), size)
             let radius = min(5, r.width * 0.22)
             let path = Path(roundedRect: r, cornerRadius: radius)
 
@@ -155,12 +157,13 @@ struct ArcheryBoardView: View {
             context.fill(path, with: .color(fillColor))
             context.stroke(path, with: .color(edgeColor), lineWidth: 1.6)
 
-            // 顶部吊箱：两条吊绳 + 绳结
+            // 顶部吊箱：两条吊绳（上端固定在顶部锚点，下端随箱体摆动而倾斜）+ 绳结
             if obstacle.kind == .hanging {
+                let anchorX = rect(obstacle.rect, size).midX
                 var rope = Path()
-                rope.move(to: CGPoint(x: r.midX - r.width * 0.24, y: 0))
+                rope.move(to: CGPoint(x: anchorX - r.width * 0.24, y: 0))
                 rope.addLine(to: CGPoint(x: r.midX - r.width * 0.24, y: r.minY))
-                rope.move(to: CGPoint(x: r.midX + r.width * 0.24, y: 0))
+                rope.move(to: CGPoint(x: anchorX + r.width * 0.24, y: 0))
                 rope.addLine(to: CGPoint(x: r.midX + r.width * 0.24, y: r.minY))
                 context.stroke(rope, with: .color(Color(red: 0.38, green: 0.27, blue: 0.16).opacity(0.75)),
                                lineWidth: 1.3)

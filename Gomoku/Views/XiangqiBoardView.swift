@@ -7,7 +7,10 @@ struct XiangqiBoardView: View {
     let selected: XiangqiCoord?
     let legalTargets: [XiangqiCoord]
     let canPlay: Bool
+    let checkSide: XiangqiSide?
     let onTap: (Int, Int) -> Void
+
+    @State private var checkPulse = false
 
     private let paddingFraction: CGFloat = 0.045
 
@@ -26,6 +29,7 @@ struct XiangqiBoardView: View {
     }
 
     var body: some View {
+        let pulse = checkPulse
         GeometryReader { geo in
             let w = geo.size.width
             let h = geo.size.height
@@ -151,6 +155,24 @@ struct XiangqiBoardView: View {
                                                               width: rad * 2, height: rad * 2)),
                                        with: .color(.yellow), lineWidth: max(2, step * 0.05))
                     }
+                    // 将军警示：被将军一方的将/帅外圈红色脉冲光环
+                    if let check = checkSide, let general = board.generalPosition(for: check) {
+                        let pt = point(row: general.row, col: general.col, ox: ox, oy: oy, step: step)
+                        let ringR = step * (pulse ? 0.56 : 0.49)
+                        context.fill(
+                            Path(ellipseIn: CGRect(x: pt.x - ringR, y: pt.y - ringR,
+                                                   width: ringR * 2, height: ringR * 2)),
+                            with: .color(Color(red: 0.92, green: 0.12, blue: 0.10)
+                                .opacity(pulse ? 0.22 : 0.10))
+                        )
+                        context.stroke(
+                            Path(ellipseIn: CGRect(x: pt.x - ringR, y: pt.y - ringR,
+                                                   width: ringR * 2, height: ringR * 2)),
+                            with: .color(Color(red: 0.92, green: 0.10, blue: 0.08)
+                                .opacity(pulse ? 0.95 : 0.65)),
+                            lineWidth: max(2, step * 0.065)
+                        )
+                    }
                     // 棋子
                     let radius = step * 0.42
                     for r in 0..<XiangqiBoard.rows {
@@ -239,6 +261,13 @@ struct XiangqiBoardView: View {
                                 onTap(boardCoord.row, boardCoord.col)
                             }
                     )
+            }
+            .task(id: checkSide) {
+                guard checkSide != nil else { checkPulse = false; return }
+                while !Task.isCancelled {
+                    checkPulse.toggle()
+                    try? await Task.sleep(nanoseconds: 450_000_000)
+                }
             }
         }
     }

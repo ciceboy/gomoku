@@ -73,14 +73,15 @@ final class ArcheryTests: XCTestCase {
     }
 
     func testObstacleKindsVaryAndRespectRules() {
-        // 简单档只有一个地面木箱
+        // 简单档障碍数量少、不含吊箱、中线必有障碍
         for seed in 1...20 {
             let obs = ArcheryObstacleFactory.generate(seed: seed * 17, round: 1, difficulty: .easy)
-            XCTAssertEqual(obs.count, 1)
-            XCTAssertEqual(obs.first?.kind, ArcheryObstacleKind.ground)
+            XCTAssertTrue(ArcheryDifficulty.easy.obstacleCount.contains(obs.count))
+            XCTAssertFalse(obs.contains { $0.kind == .hanging }, "简单档不出现吊箱")
+            XCTAssertTrue(ArcheryObstacleFactory.coversCenterAtAllTimes(obs))
         }
 
-        // 中高难度应出现悬浮小箱与吊箱，且各类障碍位置合法
+        // 中高难度应出现悬浮小箱与吊箱，且各类障碍位置合法（任意时刻）
         var sawFloating = false
         var sawHanging = false
         for seed in 1...30 {
@@ -94,13 +95,14 @@ final class ArcheryTests: XCTestCase {
                     XCTAssertLessThan(o.rect.maxY, 0.6, "吊箱应悬在顶部区域")
                 case .floating:
                     sawFloating = true
-                    XCTAssertGreaterThan(o.rect.y, 0.3, "悬浮箱应在半空")
-                    XCTAssertLessThan(o.rect.maxY, ArcheryArena.groundY - 0.3, "悬浮箱不落地")
-                    XCTAssertLessThanOrEqual(o.rect.height, 0.095, "悬浮箱应是小箱子")
+                    XCTAssertGreaterThan(o.y, 0.3, "悬浮箱应在半空")
+                    XCTAssertLessThan(o.y + o.height, ArcheryArena.groundY - 0.3, "悬浮箱不落地")
+                    XCTAssertLessThanOrEqual(o.height, 0.095, "悬浮箱应是小箱子")
                 }
-                XCTAssertGreaterThanOrEqual(o.rect.x, 0.19)
+                XCTAssertGreaterThanOrEqual(o.rect.x, 0.16)
                 XCTAssertLessThanOrEqual(o.rect.x + o.rect.width, ArcheryArena.width)
             }
+            XCTAssertTrue(ArcheryObstacleFactory.inBoundsAtAllTimes(obs), "运动全程不出界")
         }
         XCTAssertTrue(sawFloating, "高难度应出现半空悬浮小箱")
         XCTAssertTrue(sawHanging, "高难度应出现顶部吊箱")
@@ -141,17 +143,8 @@ final class ArcheryTests: XCTestCase {
         for (diff, seed) in samples {
             let obs = ArcheryObstacleFactory.generate(seed: seed, round: 3, difficulty: diff)
             XCTAssertFalse(obs.isEmpty)
-            for o in obs {
-                let centerX = o.x + o.width / 2
-                if abs(centerX - 0.5) < 0.0001 { continue }   // 中线箱自身对称
-                let mirrorX = 1 - o.x - o.width
-                let partner = obs.first { p in
-                    abs(p.x - mirrorX) < 0.0001 && abs(p.y - o.y) < 0.0001 &&
-                    abs(p.width - o.width) < 0.0001 && abs(p.height - o.height) < 0.0001 &&
-                    p.kind == o.kind
-                }
-                XCTAssertNotNil(partner, "每个障碍都应有镜像伙伴：\(o)")
-            }
+            XCTAssertTrue(ArcheryObstacleFactory.mirrorsAtAllTimes(obs), "运动全程左右镜像对称")
+            XCTAssertTrue(ArcheryObstacleFactory.coversCenterAtAllTimes(obs), "运动全程中线有障碍")
             let hostHits = countHits(side: .host, obstacles: obs)
             let guestHits = countHits(side: .guest, obstacles: obs)
             XCTAssertGreaterThan(hostHits, 0, "应存在命中解")
@@ -280,10 +273,17 @@ final class ArcheryTests: XCTestCase {
         let state = ArcheryMatchState(seed: 77, roundIndex: 4, phase: .aiming, turn: .guest,
                                       hostHP: 2, guestHP: 3, hostRoundsWon: 2, guestRoundsWon: 1,
                                       obstacles: [obstacle], winner: nil)
+        let sim = ArcherySimulation(path: [ArcheryPoint(x: 0.148, y: 1.21),
+                                           ArcheryPoint(x: 0.90, y: 1.18)],
+                                    outcome: .hitTarget(ArcheryPoint(x: 0.90, y: 1.18)),
+                                    duration: 0.42)
         let messages: [GameMessage] = [
             .archeryReady,
             .archeryState(state),
-            .archeryShot(round: 4, shooter: .guest, vx: -1.5, vy: -0.8),
+            .archeryShot(round: 4, shooter: .guest, vx: -1.5, vy: -0.8,
+                         launchTime: 1.25, simulation: sim),
+            .archeryShot(round: 4, shooter: .guest, vx: -1.5, vy: -0.8,
+                         launchTime: 1.25, simulation: nil),
             .archeryRematchRequest
         ]
         for m in messages {
@@ -298,5 +298,153 @@ final class ArcheryTests: XCTestCase {
     func testGameKindArchery() {
         XCTAssertEqual(GameKind.archery.serviceType, "archery-bt")
         XCTAssertEqual(GameKind.archery.bonjourService, "_archery-bt._tcp")
+    }
+
+    // MARK: - 动态障碍 / 模板 / 去重
+
+    func testObstacleMotionDeterministicMirroredAndBounded() {
+        let motion = ArcheryObstacleMotion(axis: .horizontal, amplitude: 0.04, period: 3.0, phase: 0.5)
+        let mirrored = motion.mirrored()
+        for t in stride(from: 0.0, through: 6.0, by: 0.25) {
+            XCTAssertEqual(motion.offset(at: t), -mirrored.offset(at: t), accuracy: 1e-9,
+                           "镜像障碍的水平位移应始终相反")
+            XCTAssertEqual(motion.offset(at: t + motion.period), motion.offset(at: t), accuracy: 1e-9,
+                           "运动应按周期重复")
+        }
+        let vertical = ArcheryObstacleMotion(axis: .vertical, amplitude: 0.03, period: 2.5, phase: 0.2)
+        XCTAssertEqual(vertical.mirrored(), vertical, "垂直运动的镜像保持一致")
+        let obs = ArcheryObstacle(id: 0, x: 0.4, y: 0.5, width: 0.06, height: 0.08,
+                                  kind: .floating, motion: vertical)
+        XCTAssertEqual(obs.rect(at: 0), obs.rect(at: vertical.period))
+        XCTAssertNotEqual(obs.rect(at: 0), obs.rect(at: 0.6), "运动障碍的位置应随时间变化")
+    }
+
+    func testEveryRoundHasCenterObstacleAndIsPlayable() {
+        for difficulty in ArcheryDifficulty.allCases {
+            for round in 1...8 {
+                let obs = ArcheryObstacleFactory.generate(seed: 20261226 &+ round,
+                                                          round: round, difficulty: difficulty)
+                XCTAssertFalse(obs.isEmpty)
+                XCTAssertTrue(difficulty.obstacleCount.contains(obs.count), "数量应匹配难度")
+                XCTAssertTrue(ArcheryObstacleFactory.coversCenterAtAllTimes(obs), "中线区域必有障碍")
+                XCTAssertTrue(ArcheryObstacleFactory.mirrorsAtAllTimes(obs), "全程镜像对称")
+                XCTAssertTrue(ArcheryObstacleFactory.inBoundsAtAllTimes(obs), "全程不出界")
+                XCTAssertTrue(ArcheryObstacleFactory.isPlayable(obs), "全程双方可命中")
+            }
+        }
+        for seed in 1...10 {
+            for round in 1...10 {
+                let obs = ArcheryObstacleFactory.generate(seed: seed, round: round, difficulty: nil)
+                XCTAssertTrue(ArcheryObstacleFactory.coversCenterAtAllTimes(obs))
+                XCTAssertTrue(ArcheryObstacleFactory.mirrorsAtAllTimes(obs))
+                XCTAssertTrue(ArcheryObstacleFactory.isPlayable(obs))
+            }
+        }
+    }
+
+    func testLayoutPatternsCoverAtLeastTwelve() {
+        var seen = Set<ArcheryLayoutPattern>()
+        for seed in 1...120 {
+            let result = ArcheryObstacleFactory.generateWithPattern(seed: seed * 37,
+                                                                    round: 1, difficulty: nil)
+            seen.insert(result.pattern)
+        }
+        XCTAssertGreaterThanOrEqual(seen.count, 12, "模板应足够丰富")
+    }
+
+    func testFiftyRoundsHaveUniqueFingerprints() {
+        let seq = ArcheryObstacleSequence.shared
+        seq.reset()
+        var seen = Set<String>()
+        for round in 1...ArcheryObstacleFactory.fingerprintHistoryLimit {
+            let result = seq.nextWithPattern(seed: 777_777, round: round, difficulty: nil)
+            let obs = result.obstacles
+            let fp = ArcheryObstacleFactory.fingerprint(pattern: result.pattern, obs)
+            XCTAssertFalse(seen.contains(fp), "第 \(round) 局布局不应与之前重复")
+            seen.insert(fp)
+            XCTAssertTrue(ArcheryObstacleFactory.coversCenterAtAllTimes(obs))
+            XCTAssertTrue(ArcheryObstacleFactory.mirrorsAtAllTimes(obs))
+        }
+        XCTAssertEqual(seen.count, ArcheryObstacleFactory.fingerprintHistoryLimit)
+        seq.reset()
+    }
+
+    func testMovingObstacleChangesHitOutcomeByLaunchTime() {
+        // 中线悬浮箱水平往复：同一支箭在不同发射时刻结果不同，说明移动真实参与碰撞
+        let motion = ArcheryObstacleMotion(axis: .horizontal, amplitude: 0.16, period: 2.0, phase: 0.0)
+        let obs = [ArcheryObstacle(id: 0, x: 0.5 - 0.03, y: 1.00, width: 0.06, height: 0.08,
+                                   kind: .floating, motion: motion)]
+        let shot = ArcheryShot(vx: 2.0, vy: 0.0)
+        let outcomes = Set(stride(from: 0.0, through: 2.0, by: 0.25).map { t in
+            ArcheryEngine.simulate(shot: shot, shooter: .host, obstacles: obs, launchTime: t).outcome
+        })
+        XCTAssertGreaterThan(outcomes.count, 1, "运动障碍应让同一弹道在不同时刻产生不同结果")
+    }
+
+    func testPatternRotationAvoidsConsecutiveRepeats() {
+        let seq = ArcheryObstacleSequence.shared
+        seq.reset()
+        // 单机简单档：连续开局应轮转全部温和模板，不出现连续相同模板
+        var last: ArcheryLayoutPattern?
+        var seen = Set<ArcheryLayoutPattern>()
+        for round in 1...20 {
+            let result = seq.nextWithPattern(seed: 123_456 &+ round, round: 1, difficulty: .easy)
+            if let last = last {
+                XCTAssertNotEqual(result.pattern, last, "第 \(round) 局不应与上一局同模板")
+            }
+            last = result.pattern
+            seen.insert(result.pattern)
+        }
+        XCTAssertEqual(seen, Set(ArcheryLayoutPattern.gentlePatterns), "简单档应覆盖全部温和模板")
+        // 蓝牙：整场 10 局同样不连续重复模板
+        seq.reset()
+        last = nil
+        for round in 1...10 {
+            let result = seq.nextWithPattern(seed: 424_242, round: round, difficulty: nil)
+            if let last = last {
+                XCTAssertNotEqual(result.pattern, last, "蓝牙第 \(round) 局不应与上一局同模板")
+            }
+            last = result.pattern
+        }
+        seq.reset()
+    }
+
+    func testCenterLowLaneAlwaysBlocked() {
+        // 所有难度与蓝牙每局，中线低弹道带全程有障碍挡路，不出现两人之间下方空门
+        for difficulty in ArcheryDifficulty.allCases {
+            for round in 1...10 {
+                let obs = ArcheryObstacleFactory.generate(seed: 90210 &+ round,
+                                                          round: round, difficulty: difficulty)
+                XCTAssertTrue(ArcheryObstacleFactory.coversCenterLowLaneAtAllTimes(obs),
+                              "\(difficulty.displayName) 第 \(round) 局中线低弹道带应有障碍")
+            }
+        }
+        for seed in 1...20 {
+            for round in 1...6 {
+                let obs = ArcheryObstacleFactory.generate(seed: seed, round: round, difficulty: nil)
+                XCTAssertTrue(ArcheryObstacleFactory.coversCenterLowLaneAtAllTimes(obs))
+                XCTAssertTrue(ArcheryObstacleFactory.isPlayable(obs))
+            }
+        }
+    }
+
+    func testEveryObstacleActuallyBlocksAnEffectiveShot() {
+        // 每个障碍都必须至少能拦住一条无障碍时可命中对方的弹道，杜绝高处纯装饰摆设
+        XCTAssertFalse(ArcheryEngine.effectivePaths.isEmpty)
+        for difficulty in ArcheryDifficulty.allCases {
+            for round in 1...8 {
+                let obs = ArcheryObstacleFactory.generate(seed: 31337 &+ round,
+                                                          round: round, difficulty: difficulty)
+                XCTAssertTrue(ArcheryObstacleFactory.allObstaclesEffective(obs),
+                              "\(difficulty.displayName) 第 \(round) 局存在挡不到任何箭的摆设障碍")
+            }
+        }
+        for seed in 1...12 {
+            for round in 1...5 {
+                let obs = ArcheryObstacleFactory.generate(seed: seed, round: round, difficulty: nil)
+                XCTAssertTrue(ArcheryObstacleFactory.allObstaclesEffective(obs),
+                              "蓝牙 seed=\(seed) 第 \(round) 局存在挡不到任何箭的摆设障碍")
+            }
+        }
     }
 }

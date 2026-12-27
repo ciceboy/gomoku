@@ -21,13 +21,17 @@ struct RootView: View {
                 }
                 .padding(.top, 12)
 
+                ScrollView {
                 VStack(spacing: 12) {
                     gameCard(for: .gomoku)
                     gameCard(for: .xiangqi)
                     gameCard(for: .twentyFour)
                     gameCard(for: .archery)
+                    gameCard(for: .blackjack)
+                    gameCard(for: .drawGuess)
                 }
                 .padding(.horizontal, 24)
+                }
 
                 Spacer()
                 Text("不连外网 · 无需配对")
@@ -46,6 +50,10 @@ struct RootView: View {
                 TwentyFourMenuView { selectedGame = nil }
             case .archery:
                 ArcheryMenuView { selectedGame = nil }
+            case .blackjack:
+                BlackjackMenuView { selectedGame = nil }
+            case .drawGuess:
+                DrawGuessMenuView { selectedGame = nil }
             }
         }
     }
@@ -88,6 +96,20 @@ struct RootView: View {
                                                                             Color(red: 0.56, green: 0.30, blue: 0.10)],
                                                                      startPoint: .top, endPoint: .bottom)))
                             .overlay(Circle().stroke(Color(red: 0.42, green: 0.23, blue: 0.08), lineWidth: 2))
+                    case .drawGuess:
+                        Text("画")
+                            .font(.system(size: 28, weight: .heavy))
+                            .foregroundColor(.white)
+                            .frame(width: 48, height: 48)
+                            .background(Circle().fill(Color(red: 0.48, green: 0.36, blue: 0.78)))
+                            .overlay(Circle().stroke(Color(red: 0.34, green: 0.24, blue: 0.60), lineWidth: 2))
+                    case .blackjack:
+                        Text("21")
+                            .font(.system(size: 26, weight: .heavy, design: .rounded))
+                            .foregroundColor(.white)
+                            .frame(width: 48, height: 48)
+                            .background(Circle().fill(Color(red: 0.12, green: 0.42, blue: 0.32)))
+                            .overlay(Circle().stroke(Color(red: 0.06, green: 0.28, blue: 0.20), lineWidth: 2))
                     }
                 }
                 VStack(alignment: .leading, spacing: 4) {
@@ -115,6 +137,8 @@ struct RootView: View {
         case .xiangqi: return Color(red: 0.78, green: 0.16, blue: 0.12).opacity(0.12)
         case .twentyFour: return Color(red: 0.80, green: 0.42, blue: 0.16).opacity(0.14)
         case .archery: return Color(red: 0.57, green: 0.34, blue: 0.14).opacity(0.14)
+        case .blackjack: return Color(red: 0.12, green: 0.42, blue: 0.32).opacity(0.14)
+        case .drawGuess: return Color(red: 0.48, green: 0.36, blue: 0.78).opacity(0.14)
         }
     }
 }

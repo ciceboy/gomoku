@@ -16,9 +16,9 @@
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>用于与附近设备通过蓝牙直连对战五子棋、中国象棋、24 点或弓箭对决</string>
+	<string>用于与附近设备通过蓝牙直连对战五子棋、中国象棋、24 点、弓箭对决、21 点或你画我猜</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
-	<string>用于与附近设备通过蓝牙直连对战五子棋、中国象棋、24 点或弓箭对决</string>
+	<string>用于与附近设备通过蓝牙直连对战五子棋、中国象棋、24 点、弓箭对决、21 点或你画我猜</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>

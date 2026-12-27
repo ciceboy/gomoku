@@ -201,4 +201,26 @@ final class XiangqiTests: XCTestCase {
         XCTAssertEqual(back.row, 0)
         XCTAssertEqual(back.col, 0)
     }
+
+    func testCheckHintAndGeneralHighlight() {
+        let redG = XiangqiPiece(type: .general, side: .red)
+        let blackG = XiangqiPiece(type: .general, side: .black)
+        let redR = XiangqiPiece(type: .chariot, side: .red)
+        // 红车在 (0,0) 直冲黑将 (0,4)，红将避开同列以防将帅照面
+        let checking = XiangqiBoard(pieces: [(9, 3, redG), (0, 4, blackG), (0, 0, redR)])
+        XCTAssertTrue(checking.isInCheck(side: .black))
+        XCTAssertFalse(checking.isInCheck(side: .red))
+        XCTAssertEqual(checking.generalPosition(for: .black), XiangqiCoord(row: 0, col: 4))
+
+        let vm = XiangqiGameViewModel(mode: .singlePlayer(difficulty: .easy, humanSide: .red))
+        vm.board = checking
+        XCTAssertEqual(vm.checkSide, .black)
+        XCTAssertTrue(vm.statusText.contains("将军"))
+        XCTAssertTrue(vm.statusText.contains("对方需解将"))
+
+        // 红车移开后将军解除
+        vm.board = XiangqiBoard(pieces: [(9, 5, redG), (0, 3, blackG), (5, 0, redR)])
+        XCTAssertNil(vm.checkSide)
+        XCTAssertFalse(vm.statusText.contains("将军"))
+    }
 }

@@ -48,10 +48,39 @@ enum GameMessage: Codable, Equatable {
     case archeryReady
     /// 弓箭：主机权威对局状态广播
     case archeryState(ArcheryMatchState)
-    /// 弓箭：射箭出手（初速度由主机权威模拟命中）
-    case archeryShot(round: Int, shooter: ArcherySide, vx: Double, vy: Double)
+    /// 弓箭：射箭出手（launchTime 为本局时钟发射时刻；主机→客机时带权威模拟结果，客机→主机时 simulation 为 nil）
+    case archeryShot(round: Int, shooter: ArcherySide, vx: Double, vy: Double,
+                     launchTime: Double, simulation: ArcherySimulation?)
     /// 弓箭：客机请求再来一局
     case archeryRematchRequest
+    /// 21 点：客机就绪，通知主机可以开局
+    case bjReady
+    /// 21 点：主机权威对局状态广播
+    case bjState(BlackjackMatchState)
+    /// 21 点：操作指令（下注 / 要牌 / 停牌 / 下一局 / 重置本金）
+    case bjAction(seat: BlackjackSeat, action: BlackjackAction)
+    /// 21 点：客机请求再来一局
+    case bjRematchRequest
+    /// 你画我猜：客机就绪，通知主机可以开局
+    case dgReady
+    /// 你画我猜：主机权威状态广播
+    case dgState(DrawGuessState)
+    /// 你画我猜：笔画增量（同 id 分段合并）
+    case dgStroke(DrawStroke)
+    /// 你画我猜：清空画布
+    case dgClear
+    /// 你画我猜：撤销一笔
+    case dgUndo
+    /// 你画我猜：猜词提交
+    case dgGuess(String)
+    /// 你画我猜：画的人放弃本轮
+    case dgSkip
+    /// 你画我猜：进入下一轮
+    case dgNext
+    /// 你画我猜：客机请求再来一局
+    case dgRematchRequest
+    /// 你画我猜：主机每秒同步剩余时间
+    case dgTick(secondsLeft: Int)
     /// 连接心跳（大厅等待与对局空闲时保活，不参与游戏逻辑）
     case ping
     /// 连接握手：告知对方本机显示名
@@ -100,6 +129,20 @@ extension GameMessage {
         case .archeryState: return "archeryState"
         case .archeryShot: return "archeryShot"
         case .archeryRematchRequest: return "archeryRematchRequest"
+        case .bjReady: return "bjReady"
+        case .bjState: return "bjState"
+        case .bjAction: return "bjAction"
+        case .bjRematchRequest: return "bjRematchRequest"
+        case .dgReady: return "dgReady"
+        case .dgState: return "dgState"
+        case .dgStroke: return "dgStroke"
+        case .dgClear: return "dgClear"
+        case .dgUndo: return "dgUndo"
+        case .dgGuess: return "dgGuess"
+        case .dgSkip: return "dgSkip"
+        case .dgNext: return "dgNext"
+        case .dgRematchRequest: return "dgRematchRequest"
+        case .dgTick: return "dgTick"
         case .ping: return "ping"
         case .hello: return "hello"
         case .bye: return "bye"

@@ -14,6 +14,17 @@ final class XiangqiGameViewModel: ObservableObject {
     @Published var disconnected = false
     @Published var reconnecting = false
 
+    /// 当前棋盘上被将军的一方（由棋盘实时推导，单机与蓝牙两端一致）
+    var checkSide: XiangqiSide? {
+        let redChecked = board.isInCheck(side: .red)
+        let blackChecked = board.isInCheck(side: .black)
+        if redChecked && blackChecked { return board.currentTurn }
+        if redChecked { return .red }
+        if blackChecked { return .black }
+        return nil
+    }
+    private var lastCheckSide: XiangqiSide?
+
     private var aiWorkItem: DispatchWorkItem?
     private var toastWorkItem: DispatchWorkItem?
     private var readyTimer: Timer?
@@ -147,6 +158,7 @@ final class XiangqiGameViewModel: ObservableObject {
         case .undoAccept(let steps):
             pendingRequest = nil
             board.undo(steps: steps)
+            refreshCheckState()
             showResult = false
         case .restartAccept:
             pendingRequest = nil
@@ -156,6 +168,7 @@ final class XiangqiGameViewModel: ObservableObject {
             showToast(reason)
         case .xiangqiResign(let side):
             board.resign(by: side)
+            refreshCheckState()
             showResult = true
         case .notice(let text):
             showToast(text)
@@ -220,6 +233,7 @@ final class XiangqiGameViewModel: ObservableObject {
             selected = nil
             let steps = board.moves.count >= 2 ? 2 : 1
             board.undo(steps: steps)
+            refreshCheckState()
             showResult = false
         case .bluetooth:
             guard case .ongoing = board.result, !board.moves.isEmpty else { return }
@@ -237,6 +251,7 @@ final class XiangqiGameViewModel: ObservableObject {
                 let steps = min(2, board.moves.count)
                 bt.send(.undoAccept(steps: steps))
                 board.undo(steps: steps)
+                refreshCheckState()
                 showResult = false
                 if bt.isHost { bt.send(.xiangqiSync(moves: board.moves, turn: board.currentTurn)) }
             } else {
@@ -265,6 +280,7 @@ final class XiangqiGameViewModel: ObservableObject {
     func resign() {
         guard case .ongoing = board.result else { return }
         board.resign(by: mySide)
+        refreshCheckState()
         if case .bluetooth = mode { bt.send(.xiangqiResign(side: mySide)) }
         showResult = true
     }
@@ -274,6 +290,7 @@ final class XiangqiGameViewModel: ObservableObject {
         aiThinking = false
         selected = nil
         board = XiangqiBoard()
+        refreshCheckState()
         showResult = false
         pendingRequest = nil
         if case .bluetooth = mode, bt.isHost {
@@ -312,7 +329,19 @@ final class XiangqiGameViewModel: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.25, execute: item)
     }
 
+    /// 每次棋盘变化后刷新将军提示：仅当「从未将军」变为「被将军」时弹一次「将军！」，
+    /// 避免界面重绘、蓝牙同步重发时反复弹窗。
+    private func refreshCheckState() {
+        let now = checkSide
+        let newlyChecked = now != nil && lastCheckSide == nil
+        lastCheckSide = now
+        if newlyChecked, case .ongoing = board.result {
+            showToast("将军！")
+        }
+    }
+
     private func checkResult() {
+        refreshCheckState()
         if case .ongoing = board.result { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             guard let self = self else { return }
@@ -334,6 +363,9 @@ final class XiangqiGameViewModel: ObservableObject {
         case .win(let side, let reason): return "\(side.displayName)获胜（\(reason)）"
         case .draw: return "和棋"
         case .ongoing:
+            if let check = checkSide {
+                return check == mySide ? "将军！请解将" : "将军！对方需解将"
+            }
             if aiThinking { return "AI 思考中…" }
             if board.currentTurn == mySide { return "轮到你（\(mySide.displayName)）" }
             return "轮到对方（\(board.currentTurn.displayName)）"

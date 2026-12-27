@@ -30,21 +30,53 @@ enum ArcheryDifficulty: String, Codable, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .easy: return "一个矮木箱，AI 瞄准偏差较大"
-        case .medium: return "木箱加悬浮小箱，AI 会算弹道但仍会打偏"
-        case .hard: return "木箱、吊箱与悬浮箱交错，AI 命中率明显提高"
-        case .master: return "多层障碍挡路，AI 很少失手"
-        case .grandmaster: return "复杂障碍组合，AI 几乎箭无虚发"
+        case .easy: return "温和的缓慢移动障碍，AI 瞄准偏差较大"
+        case .medium: return "移动木箱与悬浮箱，AI 会算弹道但仍会打偏"
+        case .hard: return "移动木箱、吊箱与悬浮箱交错，AI 命中率明显提高"
+        case .master: return "多种动态关卡挡路，AI 很少失手"
+        case .grandmaster: return "复杂高速动态障碍，AI 几乎箭无虚发"
         }
     }
 
     var obstacleCount: ClosedRange<Int> {
         switch self {
-        case .easy: return 1...1
-        case .medium: return 2...2
-        case .hard: return 2...3
+        case .easy: return 1...3
+        case .medium: return 3...3
+        case .hard: return 3...3
         case .master: return 3...3
-        case .grandmaster: return 3...4
+        case .grandmaster: return 3...5
+        }
+    }
+
+    /// 允许的布局模板数量（16 种模板按难度逐步开放；蓝牙使用全部）
+    var allowedPatternCount: Int {
+        switch self {
+        case .easy: return 5
+        case .medium: return 7
+        case .hard: return 11
+        case .master: return 14
+        case .grandmaster: return 16
+        }
+    }
+
+    /// 障碍移动强度（速度/振幅系数）；简单档最慢，无敌档最快
+    var motionIntensity: Double {
+        switch self {
+        case .easy: return 0.55
+        case .medium: return 0.75
+        case .hard: return 0.90
+        case .master: return 1.05
+        case .grandmaster: return 1.20
+        }
+    }
+
+    /// 地面箱参与移动的概率（仅中高难度地面箱会滑动）
+    var groundMotionChance: Double {
+        switch self {
+        case .easy, .medium: return 0.0
+        case .hard: return 0.25
+        case .master: return 0.40
+        case .grandmaster: return 0.55
         }
     }
 
@@ -91,24 +123,24 @@ enum ArcheryDifficulty: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// AI 瞄准角度的随机偏差（度）。人物再次缩小后命中角容差变小，简单档靠更大的噪声拉开差距
+    /// AI 瞄准角度的随机偏差（度）。动态障碍与更多模板下重新校准，保持约 33%→97% 的命中梯度
     var aimNoiseDegrees: Double {
         switch self {
-        case .easy: return 12.0
-        case .medium: return 6.0
-        case .hard: return 3.0
-        case .master: return 1.3
+        case .easy: return 4.2
+        case .medium: return 3.4
+        case .hard: return 2.0
+        case .master: return 1.2
         case .grandmaster: return 0.3
         }
     }
 
-    /// AI 故意打偏的概率（简单档明显更低）
+    /// AI 故意打偏的概率（简单档明显更高）
     var aiMissChance: Double {
         switch self {
-        case .easy: return 0.30
-        case .medium: return 0.24
-        case .hard: return 0.20
-        case .master: return 0.12
+        case .easy: return 0.18
+        case .medium: return 0.16
+        case .hard: return 0.12
+        case .master: return 0.08
         case .grandmaster: return 0.0
         }
     }
@@ -144,7 +176,7 @@ struct ArcheryRect: Equatable {
     }
 }
 
-struct ArcheryPoint: Codable, Equatable {
+struct ArcheryPoint: Codable, Equatable, Hashable {
     var x: Double
     var y: Double
 }
@@ -156,6 +188,34 @@ enum ArcheryObstacleKind: String, Codable, Equatable {
     case floating
 }
 
+/// 障碍运动参数：位移是时间的确定性函数，主机与客机按同一时刻算出同一位置。
+/// 负的 amplitude 表示方向反转，用于把左侧障碍的运动镜像到右侧。
+struct ArcheryObstacleMotion: Codable, Equatable {
+    enum Axis: String, Codable, Equatable {
+        case horizontal
+        case vertical
+    }
+
+    let axis: Axis
+    let amplitude: Double
+    let period: Double
+    let phase: Double
+
+    /// 在给定时刻相对基准位置的位移
+    func offset(at time: Double) -> Double {
+        guard period > 0 else { return 0 }
+        return amplitude * sin(2.0 * Double.pi * time / period + phase)
+    }
+
+    /// 生成镜像运动：水平位移取反、垂直位移保持一致，保证任意时刻布局左右对称
+    func mirrored() -> ArcheryObstacleMotion {
+        ArcheryObstacleMotion(axis: axis,
+                              amplitude: axis == .horizontal ? -amplitude : amplitude,
+                              period: period,
+                              phase: phase)
+    }
+}
+
 /// 场地障碍物
 struct ArcheryObstacle: Codable, Equatable, Identifiable {
     let id: Int
@@ -164,9 +224,35 @@ struct ArcheryObstacle: Codable, Equatable, Identifiable {
     let width: Double
     let height: Double
     let kind: ArcheryObstacleKind
+    /// 运动参数；nil 表示静止障碍
+    let motion: ArcheryObstacleMotion?
 
+    /// 兼容旧构造（静止障碍）
+    init(id: Int, x: Double, y: Double, width: Double, height: Double,
+         kind: ArcheryObstacleKind, motion: ArcheryObstacleMotion? = nil) {
+        self.id = id
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+        self.kind = kind
+        self.motion = motion
+    }
+
+    /// 基准时刻（t = 0）的矩形
     var rect: ArcheryRect {
-        ArcheryRect(x: x, y: y, width: width, height: height)
+        rect(at: 0)
+    }
+
+    /// 给定时刻的矩形
+    func rect(at time: Double) -> ArcheryRect {
+        guard let m = motion else {
+            return ArcheryRect(x: x, y: y, width: width, height: height)
+        }
+        let off = m.offset(at: time)
+        let px = m.axis == .horizontal ? x + off : x
+        let py = m.axis == .vertical ? y + off : y
+        return ArcheryRect(x: px, y: py, width: width, height: height)
     }
 }
 
@@ -176,7 +262,7 @@ struct ArcheryShot: Equatable {
     let vy: Double
 }
 
-enum ArcheryOutcome: Equatable {
+enum ArcheryOutcome: Codable, Equatable, Hashable {
     case hitTarget(ArcheryPoint)
     case hitObstacle(ArcheryPoint)
     case ground(ArcheryPoint)
@@ -184,7 +270,7 @@ enum ArcheryOutcome: Equatable {
     case timeout
 }
 
-struct ArcherySimulation: Equatable {
+struct ArcherySimulation: Codable, Equatable {
     let path: [ArcheryPoint]
     let outcome: ArcheryOutcome
     let duration: TimeInterval

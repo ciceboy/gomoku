@@ -68,6 +68,8 @@ final class BluetoothService: NSObject, ObservableObject,
         case .xiangqi: return CBUUID(string: "7A510001-1A2B-4C3D-8E4F-000000000002")
         case .twentyFour: return CBUUID(string: "7A510001-1A2B-4C3D-8E4F-000000000003")
         case .archery: return CBUUID(string: "7A510001-1A2B-4C3D-8E4F-000000000004")
+        case .blackjack: return CBUUID(string: "7A510001-1A2B-4C3D-8E4F-000000000005")
+        case .drawGuess: return CBUUID(string: "7A510001-1A2B-4C3D-8E4F-000000000006")
         }
     }
     private let characteristicUUID = CBUUID(string: "7A510002-1A2B-4C3D-8E4F-000000000001")

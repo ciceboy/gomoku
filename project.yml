@@ -36,11 +36,11 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        NSBluetoothAlwaysUsageDescription: "用于与附近设备通过蓝牙直连对战五子棋、中国象棋、24 点或弓箭对决"
+        NSBluetoothAlwaysUsageDescription: "用于与附近设备通过蓝牙直连对战五子棋、中国象棋、24 点、弓箭对决、21 点或你画我猜"
         UIBackgroundModes:
           - bluetooth-central
           - bluetooth-peripheral
-        NSBluetoothPeripheralUsageDescription: "用于与附近设备通过蓝牙直连对战五子棋、中国象棋、24 点或弓箭对决"
+        NSBluetoothPeripheralUsageDescription: "用于与附近设备通过蓝牙直连对战五子棋、中国象棋、24 点、弓箭对决、21 点或你画我猜"
 
   GomokuTests:
     type: bundle.unit-test
